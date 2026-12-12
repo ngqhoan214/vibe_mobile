@@ -9,6 +9,31 @@ import { formatCount } from '@/lib/format';
 import { colors, gradients, radius, spacing } from '@/theme';
 import { Video } from '@/types';
 
+export const THUMB_RATIO = 16 / 11;
+
+export type VideoThumbProps = { video: Video; width: number; source?: string; rounded?: number };
+
+/** Ô thumbnail video — dùng chung cho lưới (Hồ sơ, Tìm kiếm) và hàng ngang (Video tương tự). */
+export function VideoThumb({ video, width, source = 'all', rounded = radius.sm / 2 }: VideoThumbProps) {
+  return (
+    <ScalePressable
+      scaleTo={0.97}
+      accessibilityLabel={video.caption}
+      onPress={() => router.push({ pathname: '/video/[id]', params: { id: video.id, source } })}
+      style={{ width, height: width * THUMB_RATIO, borderRadius: rounded, overflow: 'hidden' }}
+    >
+      <Image source={{ uri: video.thumbnail }} style={styles.img} contentFit="cover" transition={150} />
+      <LinearGradient colors={gradients.videoBottom} style={styles.shade} />
+      <View style={styles.stat}>
+        <Ionicons name="play-outline" size={12} color={colors.text} />
+        <Text variant="micro" overlay>
+          {formatCount(video.likes * 7)}
+        </Text>
+      </View>
+    </ScalePressable>
+  );
+}
+
 export type VideoGridProps = {
   videos: Video[];
   columns?: number;
@@ -21,11 +46,10 @@ export type VideoGridProps = {
 
 const GAP = spacing.xxs;
 
-/** Lưới thumbnail video — dùng chung cho Khám phá & Hồ sơ. */
+/** Lưới thumbnail video — dùng chung cho Khám phá, Tìm kiếm & Hồ sơ. */
 export function VideoGrid({ videos, columns = 3, header, empty, source = 'all', bottomPadding = 0 }: VideoGridProps) {
   const { width } = useWindowDimensions();
   const w = (width - GAP * (columns - 1)) / columns;
-  const h = w * (16 / 11);
 
   return (
     <FlatList
@@ -39,29 +63,14 @@ export function VideoGrid({ videos, columns = 3, header, empty, source = 'all', 
       contentContainerStyle={{ gap: GAP, paddingBottom: bottomPadding }}
       showsVerticalScrollIndicator={false}
       keyboardDismissMode="on-drag"
-      renderItem={({ item }) => (
-        <ScalePressable
-          scaleTo={0.97}
-          accessibilityLabel={item.caption}
-          onPress={() => router.push({ pathname: '/video/[id]', params: { id: item.id, source } })}
-          style={{ width: w, height: h }}
-        >
-          <Image source={{ uri: item.thumbnail }} style={styles.img} contentFit="cover" transition={150} />
-          <LinearGradient colors={gradients.videoBottom} style={styles.shade} />
-          <View style={styles.stat}>
-            <Ionicons name="play-outline" size={12} color={colors.text} />
-            <Text variant="micro" overlay>
-              {formatCount(item.likes * 7)}
-            </Text>
-          </View>
-        </ScalePressable>
-      )}
+      keyboardShouldPersistTaps="handled"
+      renderItem={({ item }) => <VideoThumb video={item} width={w} source={source} />}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  img: { flex: 1, backgroundColor: colors.surfaceRaised, borderRadius: radius.sm / 2 },
+  img: { flex: 1, backgroundColor: colors.surfaceRaised },
   shade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '40%' },
   stat: { position: 'absolute', left: spacing.xs, bottom: spacing.xs, flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
 });

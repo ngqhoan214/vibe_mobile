@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { VideoFeed } from '@/components/feed/VideoFeed';
 import { IconButton } from '@/components/ui';
+import { relatedVideos, searchVideos } from '@/lib/search';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, spacing } from '@/theme';
 import { Video } from '@/types';
@@ -12,8 +13,17 @@ import { Video } from '@/types';
 function useSourceList(source: string | undefined): Video[] {
   const s = useAppStore();
   return useMemo(() => {
-    const [kind, arg] = (source ?? 'all').split(':');
+    const src = source ?? 'all';
+    const i = src.indexOf(':');
+    const kind = i < 0 ? src : src.slice(0, i);
+    const arg = i < 0 ? '' : src.slice(i + 1);
     switch (kind) {
+      case 'search':
+        return searchVideos(arg, s.videos, s.users);
+      case 'related': {
+        const seed = s.videos.find((v) => v.id === arg);
+        return seed ? relatedVideos(seed, s.videos) : s.videos;
+      }
       case 'videos':
         return s.videos.filter((v) => v.userId === arg);
       case 'liked':
@@ -25,7 +35,7 @@ function useSourceList(source: string | undefined): Video[] {
       default:
         return s.videos;
     }
-  }, [source, s.videos, s.liked, s.saved]);
+  }, [source, s.videos, s.users, s.liked, s.saved]);
 }
 
 export default function VideoScreen() {

@@ -44,6 +44,9 @@
 - Tên file component: PascalCase; hook: `useXxx`.
 - Trước khi báo hoàn thành: chạy `npx tsc --noEmit` và `npx expo-doctor` (nếu có mạng) phải sạch.
 
+- Tính năng có thay đổi UX đáng kể: viết tài liệu thiết kế trong `docs/design/NN-ten.md` (vấn đề → nghiên cứu mẫu → hành vi → kiến trúc → tiêu chí chấp nhận) trước khi code.
+- Một mẫu cho mỗi việc: bình luận = `CommentsPanel` (video thu nhỏ), tìm kiếm = màn `/search` + `src/lib/search.ts`.
+
 ## 5. Quy trình làm việc
 - Làm theo **WBS** trong `docs/WBS.md`; cập nhật trạng thái (☐ / ◐ / ☑) sau mỗi hạng mục.
 - Làm phần thiết yếu (MVP) trước, mở rộng sau.

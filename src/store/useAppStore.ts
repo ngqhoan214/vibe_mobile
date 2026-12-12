@@ -10,6 +10,8 @@ type State = {
   liked: Record<string, boolean>;
   saved: Record<string, boolean>;
   following: Record<string, boolean>;
+  likedComments: Record<string, boolean>;
+  recentSearches: string[];
 };
 
 type Actions = {
@@ -18,7 +20,13 @@ type Actions = {
   toggleFollow: (userId: string) => void;
   addComment: (videoId: string, text: string) => void;
   publishVideo: (input: { uri: string; thumbnail?: string; caption: string }) => Video;
+  toggleCommentLike: (commentId: string) => void;
+  addRecent: (q: string) => void;
+  removeRecent: (q: string) => void;
+  clearRecent: () => void;
 };
+
+const MAX_RECENT = 10;
 
 const TAG_RE = /#([\p{L}\p{N}_]+)/gu;
 const extractTags = (s: string) => Array.from(s.matchAll(TAG_RE), (m) => m[1].toLowerCase());
@@ -31,6 +39,18 @@ export const useAppStore = create<State & Actions>((set, get) => ({
   liked: {},
   saved: {},
   following: { u1: true, u3: true },
+  likedComments: {},
+  recentSearches: ['hoàng hôn', '#dance'],
+
+  toggleCommentLike: (id) => set((s) => ({ likedComments: { ...s.likedComments, [id]: !s.likedComments[id] } })),
+  addRecent: (q) =>
+    set((s) => {
+      const t = q.trim();
+      if (!t) return {};
+      return { recentSearches: [t, ...s.recentSearches.filter((x) => x !== t)].slice(0, MAX_RECENT) };
+    }),
+  removeRecent: (q) => set((s) => ({ recentSearches: s.recentSearches.filter((x) => x !== q) })),
+  clearRecent: () => set({ recentSearches: [] }),
 
   toggleLike: (id) => set((s) => ({ liked: { ...s.liked, [id]: !s.liked[id] } })),
   toggleSave: (id) => set((s) => ({ saved: { ...s.saved, [id]: !s.saved[id] } })),

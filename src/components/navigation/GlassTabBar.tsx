@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Href, router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import Animated, { useAnimatedStyle, useDerivedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassView, ScalePressable, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
-import { colors, gradients, radius, sizes, spacing } from '@/theme';
+import { useUIStore } from '@/store/useUIStore';
+import { colors, gradients, motion, radius, sizes, spacing } from '@/theme';
 
 type TabDef = {
   name: string;
@@ -39,9 +41,18 @@ type Props = {
 export function GlassTabBar({ state }: Props) {
   const insets = useSafeAreaInsets();
   const activeName = state.routes[state.index]?.name;
+  const immersive = useUIStore((s) => s.immersive);
+  const hidden = useDerivedValue(() => withTiming(immersive ? 1 : 0, { duration: motion.normal }), [immersive]);
+  const hideStyle = useAnimatedStyle(() => ({
+    opacity: 1 - hidden.value,
+    transform: [{ translateY: hidden.value * (sizes.tabBarHeight + insets.bottom + MARGIN) }],
+  }));
 
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: Math.max(insets.bottom - spacing.sm, MARGIN) }]}>
+    <Animated.View
+      pointerEvents={immersive ? 'none' : 'box-none'}
+      style={[styles.wrap, { paddingBottom: Math.max(insets.bottom - spacing.sm, MARGIN) }, hideStyle]}
+    >
       <GlassView rounded="xl" style={styles.bar}>
         {TABS.map((tab) => {
           const focused = activeName === tab.name;
@@ -78,7 +89,7 @@ export function GlassTabBar({ state }: Props) {
           );
         })}
       </GlassView>
-    </View>
+    </Animated.View>
   );
 }
 

@@ -6,13 +6,14 @@ import { router } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { GestureResponderEvent, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle } from 'react-native-reanimated';
 import { Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, gradients, radius, sizes, spacing } from '@/theme';
 import { Video } from '@/types';
 import { ActionRail } from './ActionRail';
+import { useFeed } from './FeedContext';
 import { Burst, HeartBurst } from './HeartBurst';
 
 export type VideoItemProps = {
@@ -54,7 +55,8 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
   const author = useAppStore((s) => s.users[video.userId]);
   const liked = useAppStore((s) => !!s.liked[video.id]);
   const [paused, setPaused] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const [playProgress, setProgress] = useState(0);
+  const { commentsFor, closeComments, progress, geometry } = useFeed();
   const [bursts, setBursts] = useState<Burst[]>([]);
   const lastTap = useRef(0);
   const singleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -85,28 +87,53 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
 
   const removeBurst = useCallback((id: number) => setBursts((b) => b.filter((x) => x.id !== id)), []);
   const playing = active && focused && !paused;
+  const commentsOpen = active && commentsFor === video.id;
+
+  // video co lên trên khi mở bình luận (chỉ transform → chạy trên UI thread)
+  const mediaStyle = useAnimatedStyle(() => {
+    if (!active) return { transform: [], borderRadius: 0 };
+    const p = progress.value;
+    const s = 1 + (geometry.scale - 1) * p;
+    return {
+      transform: [{ translateY: geometry.translateY * p }, { scale: s }],
+      borderRadius: (radius.lg / Math.max(s, 0.01)) * p,
+    };
+  }, [active, geometry]);
+
+  const chromeStyle = useAnimatedStyle(() => ({ opacity: active ? 1 - progress.value : 1 }), [active]);
 
   return (
     <View style={[styles.root, { height }]}>
-      {!!video.thumbnail && <Image source={{ uri: video.thumbnail }} style={StyleSheet.absoluteFill} contentFit="cover" />}
-      {near && <Player uri={video.uri} playing={playing} onProgress={setProgress} />}
+      <Animated.View style={[StyleSheet.absoluteFill, styles.media, mediaStyle]}>
+        {!!video.thumbnail && <Image source={{ uri: video.thumbnail }} style={StyleSheet.absoluteFill} contentFit="cover" />}
+        {near && <Player uri={video.uri} playing={playing} onProgress={setProgress} />}
 
-      <LinearGradient colors={gradients.videoTop} style={styles.topShade} pointerEvents="none" />
-      <LinearGradient colors={gradients.videoBottom} style={styles.bottomShade} pointerEvents="none" />
-
-      <Pressable style={StyleSheet.absoluteFill} onPress={onTap} accessibilityLabel="Chạm để tạm dừng, chạm đúp để thích" />
-
-      {paused && active && (
-        <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.pauseIcon} pointerEvents="none">
-          <Ionicons name="play" size={72} color={colors.textSecondary} />
+        <Animated.View style={[StyleSheet.absoluteFill, chromeStyle]} pointerEvents="none">
+          <LinearGradient colors={gradients.videoTop} style={styles.topShade} />
+          <LinearGradient colors={gradients.videoBottom} style={styles.bottomShade} />
         </Animated.View>
-      )}
 
-      {bursts.map((b) => (
-        <HeartBurst key={b.id} burst={b} onDone={removeBurst} />
-      ))}
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={commentsOpen ? closeComments : onTap}
+          accessibilityLabel={commentsOpen ? 'Đóng bình luận' : 'Chạm để tạm dừng, chạm đúp để thích'}
+        />
 
-      <View style={[styles.overlay, { paddingBottom: bottomInset + spacing.md }]} pointerEvents="box-none">
+        {paused && active && (
+          <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.pauseIcon} pointerEvents="none">
+            <Ionicons name="play" size={72} color={colors.textSecondary} />
+          </Animated.View>
+        )}
+
+        {bursts.map((b) => (
+          <HeartBurst key={b.id} burst={b} onDone={removeBurst} />
+        ))}
+      </Animated.View>
+
+      <Animated.View
+        style={[styles.overlay, { paddingBottom: bottomInset + spacing.md }, chromeStyle]}
+        pointerEvents={commentsOpen ? 'none' : 'box-none'}
+      >
         <View style={styles.meta} pointerEvents="box-none">
           <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" style={styles.authorRow}>
             <Text variant="headline" overlay>
@@ -132,11 +159,11 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
           </View>
         </View>
         <ActionRail video={video} />
-      </View>
+      </Animated.View>
 
-      <View style={[styles.progressTrack, { bottom: bottomInset }]} pointerEvents="none">
-        <View style={[styles.progressFill, { width: `${Math.min(100, progress * 100)}%` }]} />
-      </View>
+      <Animated.View style={[styles.progressTrack, { bottom: bottomInset }, chromeStyle]} pointerEvents="none">
+        <View style={[styles.progressFill, { width: `${Math.min(100, playProgress * 100)}%` }]} />
+      </Animated.View>
     </View>
   );
 }
@@ -145,6 +172,7 @@ export const VideoItem = memo(VideoItemBase);
 
 const styles = StyleSheet.create({
   root: { width: '100%', backgroundColor: colors.bg, overflow: 'hidden' },
+  media: { overflow: 'hidden', backgroundColor: colors.bg },
   topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 160 },
   bottomShade: { position: 'absolute', bottom: 0, left: 0, right: 0, height: '45%' },
   pauseIcon: { ...StyleSheet.absoluteFill,alignItems: 'center', justifyContent: 'center' },

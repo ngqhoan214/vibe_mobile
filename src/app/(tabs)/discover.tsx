@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useTabBarSpace } from '@/components/navigation/GlassTabBar';
@@ -9,30 +10,16 @@ import { spacing } from '@/theme';
 
 export default function DiscoverScreen() {
   const bottom = useTabBarSpace();
-  const [query, setQuery] = useState('');
   const [tag, setTag] = useState<string | null>(null);
   const videos = useAppStore((s) => s.videos);
-  const users = useAppStore((s) => s.users);
 
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase().replace(/^#/, '');
-    return videos.filter((v) => {
-      if (tag && !v.hashtags.includes(tag)) return false;
-      if (!q) return true;
-      const u = users[v.userId];
-      return (
-        v.caption.toLowerCase().includes(q) ||
-        v.hashtags.some((h) => h.includes(q)) ||
-        u.username.toLowerCase().includes(q) ||
-        u.displayName.toLowerCase().includes(q)
-      );
-    });
-  }, [videos, users, query, tag]);
+  const results = useMemo(() => (tag ? videos.filter((v) => v.hashtags.includes(tag)) : videos), [videos, tag]);
 
   const header = (
     <View style={styles.header}>
       <View style={styles.pad}>
-        <SearchBar value={query} onChangeText={setQuery} placeholder="Tìm video, người dùng, #hashtag" />
+        {/* một trải nghiệm tìm kiếm duy nhất: mở màn /search */}
+        <SearchBar placeholder="Tìm video, người dùng, #hashtag" onPress={() => router.push('/search')} />
       </View>
       <Text variant="headline" style={styles.pad}>
         Xu hướng
@@ -54,7 +41,7 @@ export default function DiscoverScreen() {
         header={header}
         bottomPadding={bottom}
         source={tag ? `tag:${tag}` : 'all'}
-        empty={<EmptyState icon="search-outline" title="Không tìm thấy kết quả" message="Thử từ khóa hoặc hashtag khác." />}
+        empty={<EmptyState icon="film-outline" title="Chưa có video" message="Thử chọn hashtag khác." />}
       />
     </Screen>
   );

@@ -1,5 +1,5 @@
 import { useIsFocused } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { VideoFeed } from '@/components/feed/VideoFeed';
@@ -9,6 +9,7 @@ import { haptic } from '@/lib/haptics';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, radius, spacing } from '@/theme';
 import { router } from 'expo-router';
+import { Video } from '@/types';
 
 type FeedTab = 'following' | 'foryou';
 
@@ -17,6 +18,11 @@ export default function HomeScreen() {
   const focused = useIsFocused();
   const bottom = useTabBarSpace();
   const [tab, setTab] = useState<FeedTab>('foryou');
+  // video đang xem → làm "hạt giống" cho tìm kiếm theo ngữ cảnh
+  const activeId = useRef<string | undefined>(undefined);
+  const onActiveChange = useCallback((v: Video | undefined) => {
+    activeId.current = v?.id;
+  }, []);
   const videos = useAppStore((s) => s.videos);
   const following = useAppStore((s) => s.following);
 
@@ -29,6 +35,7 @@ export default function HomeScreen() {
         videos={data}
         focused={focused}
         bottomInset={bottom}
+        onActiveChange={onActiveChange}
         ListEmptyComponent={
           <EmptyState
             icon="people-outline"
@@ -70,7 +77,11 @@ export default function HomeScreen() {
           })}
         </View>
         <View style={styles.side}>
-          <IconButton icon="search" label="Tìm kiếm" onPress={() => router.navigate('/discover')} />
+          <IconButton
+            icon="search"
+            label="Tìm kiếm video tương tự"
+            onPress={() => router.push({ pathname: '/search', params: activeId.current ? { seed: activeId.current } : {} })}
+          />
         </View>
       </View>
     </View>

@@ -7,6 +7,7 @@ import { haptic } from '@/lib/haptics';
 import { likeCount, saveCount, useAppStore } from '@/store/useAppStore';
 import { colors, radius, sizes, spacing } from '@/theme';
 import { Video } from '@/types';
+import { useFeed } from './FeedContext';
 
 /** Bề rộng cố định của cột hành động — VideoItem dùng để chừa chỗ cho chú thích. */
 export const RAIL_WIDTH = 52;
@@ -53,6 +54,7 @@ export function ActionRail({ video }: { video: Video }) {
   const saved = useAppStore((s) => !!s.saved[video.id]);
   const following = useAppStore((s) => !!s.following[video.userId]);
   const { toggleLike, toggleSave, toggleFollow } = useAppStore.getState();
+  const { openComments } = useFeed();
 
   return (
     <View style={styles.rail}>
@@ -93,7 +95,10 @@ export function ActionRail({ video }: { video: Video }) {
         icon="chatbubble-ellipses-outline"
         label="Bình luận"
         count={formatCount(video.comments)}
-        onPress={() => router.push(`/comments/${video.id}`)}
+        onPress={() => {
+          haptic.tap();
+          openComments(video.id);
+        }}
       />
       <RailButton
         icon={saved ? 'bookmark' : 'bookmark-outline'}
