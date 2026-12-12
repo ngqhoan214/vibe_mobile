@@ -26,3 +26,17 @@ export function releasePlayback(player: VideoPlayer) {
 export function isPlaybackOwner(player: VideoPlayer) {
   return owner === player;
 }
+
+/*
+ * Nhớ vị trí đang xem của từng video (theo id) trong phiên.
+ * Lướt xa → player bị gỡ; quay lại → player mới tiếp tục từ đây thay vì chiếu lại từ 0.
+ */
+const positions = new Map<string, number>();
+
+export function rememberPosition(videoId: string, time: number) {
+  positions.set(videoId, time);
+}
+
+export function positionOf(videoId: string): number {
+  return positions.get(videoId) ?? 0;
+}

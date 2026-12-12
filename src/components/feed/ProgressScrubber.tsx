@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Text } from '@/components/ui';
 import { formatDuration } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
@@ -23,6 +23,9 @@ export type ProgressScrubberProps = {
    */
   axis?: 'x' | 'y';
 };
+
+/** player báo thời gian mỗi 0,25 s → thanh trượt tuyến tính đúng khoảng đó, liền mạch giữa hai lần báo */
+const TICK_MS = 250;
 
 /** vùng chạm cao hơn thanh để dễ kéo */
 const HIT = 28;
@@ -76,6 +79,18 @@ export function ProgressScrubber({ current, duration, width, bottom, paused, onS
   const ratio = duration > 0 ? Math.min(1, shown / duration) : 0;
   const scrubbing = scrubTime !== null;
 
+  /*
+   * Thanh chạy MƯỢT: không nhảy theo từng lần báo thời gian mà trượt tuyến tính tới vị trí mới.
+   * Đang kéo / tua / quay vòng về đầu → đặt thẳng (không trượt lùi qua cả thanh).
+   */
+  const fill = useSharedValue(ratio);
+  useEffect(() => {
+    const jump = scrubbing || paused || ratio < fill.value || ratio - fill.value > 0.1;
+    fill.value = jump ? ratio : withTiming(ratio, { duration: TICK_MS, easing: Easing.linear });
+  }, [ratio, scrubbing, paused, fill]);
+  const fillStyle = useAnimatedStyle(() => ({ width: fill.value * width }));
+  const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: fill.value * width }] }));
+
   return (
     <>
       {scrubbing && (
@@ -91,17 +106,22 @@ export function ProgressScrubber({ current, duration, width, bottom, paused, onS
       )}
 
       {paused && !scrubbing && duration > 0 && (
-        <Animated.View entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(motion.fast)} style={[styles.smallWrap, { bottom: bottom + spacing.sm }]} pointerEvents="none">
-          <Text variant="micro" overlay>
-            {formatDuration(shown)} / {formatDuration(duration)}
+        <Animated.View entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(motion.fast)} style={[styles.smallWrap, { bottom: bottom + spacing.md }]} pointerEvents="none">
+          {/* tạm dừng: thời gian TO, dễ đọc */}
+          <Text variant="title" overlay>
+            {formatDuration(shown)}
+            <Text variant="headline" tone="secondary" overlay>
+              {'  /  '}
+              {formatDuration(duration)}
+            </Text>
           </Text>
         </Animated.View>
       )}
 
       <View {...pan.panHandlers} style={[styles.hit, { bottom: bottom - HIT / 2 }]} accessibilityRole="adjustable" accessibilityLabel="Thanh tua video">
         <View style={[styles.track, (scrubbing || paused) && styles.trackThick]}>
-          <View style={[styles.fill, { width: `${ratio * 100}%` }]} />
-          {(scrubbing || paused) && <View style={[styles.knob, { left: `${ratio * 100}%` }]} />}
+          <Animated.View style={[styles.fill, fillStyle]} />
+          {(scrubbing || paused) && <Animated.View style={[styles.knob, knobStyle]} />}
         </View>
       </View>
     </>
@@ -113,7 +133,7 @@ const styles = StyleSheet.create({
   track: { height: 2, backgroundColor: colors.border },
   trackThick: { height: 4, backgroundColor: colors.borderStrong },
   fill: { height: '100%', backgroundColor: colors.text },
-  knob: { position: 'absolute', top: -4, width: 12, height: 12, marginLeft: -6, borderRadius: radius.pill, backgroundColor: colors.text },
+  knob: { position: 'absolute', left: 0, top: -4, width: 12, height: 12, marginLeft: -6, borderRadius: radius.pill, backgroundColor: colors.text },
   smallWrap: { position: 'absolute', left: spacing.lg },
   bigWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
 });

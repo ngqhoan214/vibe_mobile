@@ -172,6 +172,35 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
   const [shown, setShown] = useState<Record<string, number>>({});
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const listOffset = useRef(0);
+  const listRef = useRef<FlatList<Comment>>(null);
+  const listSize = useRef({ content: 0, view: 0 });
+
+  /*
+   * Chế độ "side" nằm trong lớp xoay 90°: cuộn gốc của iOS không nhận đúng cú vuốt
+   * → tự cuộn bằng tay, quy đổi trục: vuốt "lên/xuống" theo video (hệ ngang) = vuốt ngang trên màn hình thật.
+   * Hệ ngang xoay 90° theo chiều kim đồng hồ: dy(ngang) = −dx(màn hình).
+   */
+  const rotatedScroll = useMemo(() => {
+    let start = 0;
+    const clamp = (y: number) => Math.max(0, Math.min(y, Math.max(0, listSize.current.content - listSize.current.view)));
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
+      onPanResponderGrant: () => {
+        start = listOffset.current;
+      },
+      onPanResponderMove: (_, g) => {
+        const y = clamp(start + g.dx);
+        listOffset.current = y;
+        listRef.current?.scrollToOffset({ offset: y, animated: false });
+      },
+      onPanResponderRelease: (_, g) => {
+        // vuốt nhanh → trôi thêm theo đà
+        const y = clamp(listOffset.current + g.vx * 250);
+        listOffset.current = y;
+        listRef.current?.scrollToOffset({ offset: y, animated: true });
+      },
+    });
+  }, []);
 
   const { roots, repliesOf } = useMemo(() => {
     const mine = all.filter((c) => c.videoId === videoId);
@@ -242,8 +271,17 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
           <IconButton icon="close" label="Đóng bình luận" onPress={onClose} style={styles.close} />
         </View>
 
+        <View style={styles.flex} {...(side ? rotatedScroll.panHandlers : {})}>
         <FlatList
+          ref={listRef}
           style={styles.flex}
+          scrollEnabled={!side}
+          onLayout={(e) => {
+            listSize.current.view = e.nativeEvent.layout.height;
+          }}
+          onContentSizeChange={(_, h) => {
+            listSize.current.content = h;
+          }}
           data={roots}
           keyExtractor={(c) => c.id}
           extraData={shown}
@@ -269,6 +307,7 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
           automaticallyAdjustContentInsets={false}
           ListEmptyComponent={<EmptyState icon="chatbubble-outline" title="Chưa có bình luận" message="Hãy là người đầu tiên bình luận!" />}
         />
+        </View>
 
         {replyTo && (
           <View style={styles.replyBar}>
