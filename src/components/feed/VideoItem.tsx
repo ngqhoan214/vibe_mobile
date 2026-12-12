@@ -16,7 +16,7 @@ import { useAppStore } from '@/store/useAppStore';
 import { colors, gradients, motion, radius, sizes, spacing } from '@/theme';
 import { Video } from '@/types';
 import { ActionRail } from './ActionRail';
-import { useFeed } from './FeedContext';
+import { landscapeCommentsWidth, useFeed } from './FeedContext';
 import { FullscreenLayer } from './FullscreenLayer';
 import { ProgressScrubber } from './ProgressScrubber';
 import { Burst, HeartBurst } from './HeartBurst';
@@ -150,7 +150,7 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
   const [paused, setPaused] = useState(false);
   const [time, setTime] = useState({ current: 0, duration: 0 });
   const onTime = useCallback((current: number, duration: number) => setTime({ current, duration }), []);
-  const { commentsFor, openComments, closeComments, progress, geometry, onVideoEnded, creatorX, settleCreator, fullscreenFor, setFullscreen } = useFeed();
+  const { commentsFor, openComments, closeComments, progress, geometry, onVideoEnded, creatorX, settleCreator, fullscreenFor, setFullscreen, fsComments, setFsComments } = useFeed();
   const author = useAppStore((s) => s.users[video.userId]);
 
   // ---- Tua bằng thanh tiến trình (docs/design/03 mục B) ----
@@ -278,9 +278,8 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
    */
   const win = useWindowDimensions();
   const landscapeMode = fullscreen && win.width > win.height;
-  const [fsComments, setFsComments] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const commentsW = Math.min(win.width * 0.45, Math.max(320, win.width * 0.38));
+  const commentsW = landscapeCommentsWidth(win.width);
   const seenLandscape = useRef(false);
   useEffect(() => {
     if (landscapeMode) seenLandscape.current = true;
@@ -291,10 +290,7 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
     }
   }, [fullscreen, landscapeMode, win.width, win.height, setFullscreen]);
   useEffect(() => {
-    if (!fullscreen) {
-      setFsComments(false);
-      setSpeed(1);
-    }
+    if (!fullscreen) setSpeed(1);
   }, [fullscreen]);
 
   const enterFullscreen = () => {
@@ -485,7 +481,7 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
           commentsWidth={commentsW}
           onToggleComments={() => {
             haptic.tap();
-            setFsComments((v) => !v);
+            setFsComments(!fsComments);
           }}
         />
       )}

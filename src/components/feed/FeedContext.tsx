@@ -37,6 +37,12 @@ export type FeedContextValue = {
   /** video đang xem toàn màn hình ngang (xoay khung video 90°, docs/design/03 mục C) */
   fullscreenFor: string | null;
   setFullscreen: (videoId: string | null) => void;
+  /**
+   * Cột bình luận khi xem ngang. Render ở VideoFeed (NGOÀI FlatList video): FlatList lồng trong FlatList
+   * cùng chiều bị React Native thay ScrollView bằng View → không cuộn được.
+   */
+  fsComments: boolean;
+  setFsComments: (open: boolean) => void;
   /** 0 = bình thường, 1 = video thu nhỏ + bảng bình luận mở */
   progress: SharedValue<number>;
   geometry: CommentGeometry;
@@ -49,3 +55,6 @@ export function useFeed() {
   if (!ctx) throw new Error('useFeed phải dùng bên trong <VideoFeed>');
   return ctx;
 }
+
+/** bề rộng cột bình luận khi xem ngang: ~38% màn hình, tối thiểu 320pt, tối đa 45% */
+export const landscapeCommentsWidth = (screenW: number) => Math.min(screenW * 0.45, Math.max(320, screenW * 0.38));

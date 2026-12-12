@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CommentsPanel } from '@/components/comments/CommentsPanel';
 import { Avatar, GlassView, IconButton, Text } from '@/components/ui';
 import { formatCount } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
@@ -210,15 +209,8 @@ export function FullscreenLayer(props: FullscreenLayerProps) {
         )}
       </View>
 
-      {commentsOpen && (
-        <Animated.View
-          entering={FadeIn.duration(motion.normal)}
-          exiting={FadeOut.duration(motion.fast)}
-          style={[styles.comments, { width: commentsWidth, paddingRight: insets.right }]}
-        >
-          <CommentsPanel videoId={video.id} height={0} variant="side" onClose={props.onToggleComments} />
-        </Animated.View>
-      )}
+      {/* cột bình luận do VideoFeed render (ngoài FlatList) — ở đây chỉ chừa chỗ */}
+      {commentsOpen && <View style={{ width: commentsWidth }} pointerEvents="none" />}
     </Animated.View>
   );
 }
@@ -249,6 +241,5 @@ const styles = StyleSheet.create({
   bottomRow: { position: 'absolute', left: 0, right: 0, height: sizes.hitSlop, flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
   action: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: sizes.hitSlop },
   speed: { minWidth: sizes.hitSlop, minHeight: sizes.hitSlop, alignItems: 'center', justifyContent: 'center' },
-  comments: { backgroundColor: colors.surface, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
   pressed: { opacity: 0.7 },
 });

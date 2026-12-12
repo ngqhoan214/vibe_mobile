@@ -7,7 +7,7 @@ import { useUIStore } from '@/store/useUIStore';
 import { colors, spacing } from '@/theme';
 import { Video } from '@/types';
 import { CreatorPanel } from './CreatorPanel';
-import { FeedContext, FeedContextValue, SHEET_TIMING } from './FeedContext';
+import { FeedContext, FeedContextValue, landscapeCommentsWidth, SHEET_TIMING } from './FeedContext';
 import { VideoItem } from './VideoItem';
 
 export type VideoFeedProps = {
@@ -53,6 +53,10 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
   const [creatorOpen, setCreatorOpen] = useState(false);
   /** video đang xem toàn màn hình ngang — khoá cuộn, ẩn mọi thứ khác */
   const [fullscreenFor, setFullscreen] = useState<string | null>(null);
+  const [fsComments, setFsComments] = useState(false);
+  useEffect(() => {
+    if (!fullscreenFor) setFsComments(false);
+  }, [fullscreenFor]);
   const settleCreator = useCallback(
     (open: boolean) => {
       setCreatorOpen(open);
@@ -172,8 +176,8 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
   }, [videos.length]);
 
   const ctx = useMemo<FeedContextValue>(
-    () => ({ commentsFor, openComments, closeComments, onVideoEnded, progress, geometry, creatorX, creatorOpen, settleCreator, fullscreenFor, setFullscreen }),
-    [commentsFor, openComments, closeComments, onVideoEnded, progress, geometry, creatorX, creatorOpen, settleCreator, fullscreenFor],
+    () => ({ commentsFor, openComments, closeComments, onVideoEnded, progress, geometry, creatorX, creatorOpen, settleCreator, fullscreenFor, setFullscreen, fsComments, setFsComments }),
+    [commentsFor, openComments, closeComments, onVideoEnded, progress, geometry, creatorX, creatorOpen, settleCreator, fullscreenFor, fsComments],
   );
 
   const renderItem = useCallback(
@@ -241,6 +245,12 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
         {commentsFor && height > 0 && (
           <CommentsPanel videoId={commentsFor} height={geometry.panelHeight} progress={progress} onClose={closeComments} />
         )}
+        {fullscreenFor && fsComments && !portrait && (
+          // cột bình luận khi xem ngang — ngoài FlatList để cuộn được
+          <View style={[styles.fsComments, { width: landscapeCommentsWidth(windowW), paddingRight: insets.right }]}>
+            <CommentsPanel videoId={fullscreenFor} height={0} variant="side" onClose={() => setFsComments(false)} />
+          </View>
+        )}
         {creatorId && height > 0 && focused && !fullscreenFor && (
           <CreatorPanel userId={creatorId} width={width} creatorX={creatorX} onSettle={settleCreator} />
         )}
@@ -252,6 +262,15 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, overflow: 'hidden' },
   flex: { flex: 1 },
+  fsComments: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: colors.surface,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderLeftColor: colors.border,
+  },
   emptyContainer: { flexGrow: 1, justifyContent: 'center' },
   topArea: { position: 'absolute', top: 0, left: 0, right: 0 },
 });

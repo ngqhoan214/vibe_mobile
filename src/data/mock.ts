@@ -68,6 +68,14 @@ const commentTexts = [
   'Ai xem năm 2026 điểm danh 🙋',
   'Quá chất lượng, follow ngay!',
   'Hay thật sự 👏👏',
+  'Nhạc nền tên gì vậy mọi người?',
+  'Góc quay xịn ghê',
+  'Lưu lại để xem sau',
+  'Cười xỉu 🤣',
+  'Ai xem lúc nửa đêm giống mình không',
+  'Tag đứa bạn thân vào xem nè',
+  'Video chất lượng quá',
+  'Đợi phần 2 nha bạn ơi',
 ];
 
 const replyTexts = [
@@ -87,9 +95,9 @@ const replyTexts = [
 
 const otherUser = (n: number) => users[1 + (n % (users.length - 1))].id;
 
-/** Bình luận gốc + phản hồi mẫu: bình luận đầu mỗi video có 12 phản hồi, bình luận thứ 3 có 3. */
+/** Bình luận gốc (8–11 mỗi video) + phản hồi mẫu: bình luận đầu có 12 phản hồi, bình luận thứ 3 có 3. */
 export const comments: Comment[] = videos.flatMap((video, vi) => {
-  const roots: Comment[] = commentTexts.slice(0, 3 + (vi % 4)).map((text, ci) => ({
+  const roots: Comment[] = commentTexts.slice(0, 8 + (vi % 4)).map((text, ci) => ({
     id: `c_${video.id}_${ci}`,
     videoId: video.id,
     userId: otherUser(vi + ci),
