@@ -52,6 +52,7 @@
 - Cử chỉ trên video (không được xung đột): chạm 1 lần = dừng/phát (khi dừng hiện "đã xem / tổng") · chạm đúp = tim · giữ nửa phải = 2x · lướt dọc = đổi video · lướt trái = trang tác giả trượt vào theo tay · kéo thanh tiến trình = tua.
 - Video ngang: hiển thị `contain` (không cắt), nút "Toàn màn hình" → **xoay thật của iPhone** (`expo-screen-orientation`, `src/lib/orientation.ts`; app khoá dọc ở mọi chỗ khác). Khung video giữ nguyên (cùng player), chỉ đổi kích thước. Bố cục ngang: ← · chú thích · ⋯ / thẻ tác giả + theo dõi / phát-dừng giữa / "00:20 / 00:29" + thanh tua / tim · bình luận · lưu … tốc độ. Mặc định chỉ có video, chạm để hiện.
 - Thanh trạng thái: dùng `<StatusBar>` của `expo-status-bar`; KHÔNG dùng option `statusBarHidden`/`statusBarStyle` của Stack (cần UIViewControllerBasedStatusBarAppearance=YES → lỗi đỏ trong Expo Go).
+- Lướt sang video khác rồi quay lại → video phát lại TỪ ĐẦU (tạm dừng / bình luận / trang tác giả / toàn màn hình thì giữ nguyên vị trí).
 - Player dựng sẵn: KHÔNG gán `playbackRate` khi chưa được phép phát (trên iOS gán rate = phát).
 
 ## 5. Quy trình làm việc

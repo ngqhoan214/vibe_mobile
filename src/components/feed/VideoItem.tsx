@@ -9,7 +9,7 @@ import { GestureResponderEvent, PanResponder, Pressable, StyleSheet, useWindowDi
 import Animated, { FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { GlassView, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
-import { claimPlayback, isPlaybackOwner, positionOf, releasePlayback, rememberPosition } from '@/lib/playback';
+import { claimPlayback, isPlaybackOwner, releasePlayback } from '@/lib/playback';
 import { lockLandscape, lockPortrait } from '@/lib/orientation';
 import { useVideoFrame } from '@/lib/useVideoThumbnail';
 import { useAppStore } from '@/store/useAppStore';
@@ -61,22 +61,10 @@ function Player({ videoId, source, playing, rate, autoAdvance, fit, onEnded, onT
     p.loop = !autoAdvance;
     p.muted = true; // player dựng sẵn (video kế bên) luôn câm cho tới khi được phép phát
     p.timeUpdateEventInterval = 0.25;
-    p.currentTime = positionOf(videoId); // quay lại video đã xem dở → tiếp tục, không chiếu lại từ 0
   });
   const timeUpdate = useEvent(player, 'timeUpdate');
   const currentTime = timeUpdate?.currentTime ?? 0;
 
-  // gán currentTime lúc video chưa tải xong có thể bị iOS bỏ qua → tua lại một lần khi sẵn sàng
-  const resumed = useRef(false);
-  useEventListener(player, 'statusChange', ({ status }) => {
-    if (status !== 'readyToPlay' || resumed.current) return;
-    resumed.current = true;
-    const want = positionOf(videoId);
-    if (want > 0 && Math.abs(player.currentTime - want) > 0.5) player.currentTime = want;
-  });
-  useEffect(() => {
-    if (currentTime > 0) rememberPosition(videoId, currentTime);
-  }, [currentTime, videoId]);
   const playingRef = useRef(playing);
   playingRef.current = playing;
   const rateRef = useRef(rate);
@@ -124,7 +112,6 @@ function Player({ videoId, source, playing, rate, autoAdvance, fit, onEnded, onT
   // chỉ video đang thực sự được phát (trên màn hình) mới được chuyển sang video kế
   useEventListener(player, 'playToEnd', () => {
     // không lặp → dừng hẳn ngay khi hết (log: v4 tự phát lại từ 0.0 sau khi hết, lúc đang cuộn sang video kế)
-    rememberPosition(videoId, 0); // xem hết → lần sau xem lại từ đầu
     if (!player.loop) {
       player.pause();
       player.muted = true;
@@ -181,11 +168,13 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
   const lastTap = useRef(0);
   const singleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // bỏ trạng thái tạm dừng / 2x khi lướt sang video khác
+  // lướt sang video khác → bỏ tạm dừng / 2x và đưa video về ĐẦU: quay lại sẽ xem lại từ đầu
   useEffect(() => {
     if (!active) {
       setPaused(false);
       setBoosting(false);
+      if (playerRef.current) playerRef.current.currentTime = 0;
+      setTime((t) => ({ ...t, current: 0 }));
     }
   }, [active]);
 
