@@ -2,9 +2,21 @@ import { AppNotification, Comment, User, Video } from '@/types';
 
 /**
  * Dữ liệu mẫu cho giai đoạn 1 (MVP). Giai đoạn 2 thay bằng API thật qua `src/services`.
- * Video mẫu: bộ sample công khai của Google (gtv-videos-bucket).
+ * Video mẫu: các file công khai đã kiểm tra còn truy cập được (12/2026).
+ * (Bucket gtv-videos-bucket của Google đã trả 403 — không dùng nữa.)
+ * Ảnh bìa: picsum.photos theo seed (ảnh ngẫu nhiên cố định).
  */
-const BASE = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample';
+const TV = 'https://test-videos.co.uk/vids';
+const MDN = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos';
+const CLIPS = {
+  bunny: `${TV}/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_5MB.mp4`,
+  jellyfish: `${TV}/jellyfish/mp4/h264/720/Jellyfish_720_10s_5MB.mp4`,
+  sintel: `${TV}/sintel/mp4/h264/720/Sintel_720_10s_5MB.mp4`,
+  flower: `${MDN}/flower.mp4`,
+  friday: `${MDN}/friday.mp4`,
+  pixabay: 'https://cdn.pixabay.com/video/2023/10/12/184734-873923034_large.mp4',
+} as const;
+type Clip = keyof typeof CLIPS;
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 const avatar = (n: number) => `https://i.pravatar.cc/300?img=${n}`;
 
@@ -19,11 +31,11 @@ export const users: User[] = [
   { id: 'u5', username: 'mai.dance', displayName: 'Mai Nhảy', avatar: avatar(16), bio: 'Dance cover · choreo', followers: 2_030_000, following: 98, likes: 51_000_000 },
 ];
 
-const v = (id: string, userId: string, file: string, caption: string, hashtags: string[], sound: string, likes: number, hoursAgo: number): Video => ({
+const v = (id: string, userId: string, clip: Clip, caption: string, hashtags: string[], sound: string, likes: number, hoursAgo: number): Video => ({
   id,
   userId,
-  uri: `${BASE}/${file}.mp4`,
-  thumbnail: `${BASE}/images/${file}.jpg`,
+  uri: CLIPS[clip],
+  thumbnail: `https://picsum.photos/seed/vibe-${id}/540/960`,
   caption,
   hashtags,
   sound,
@@ -35,16 +47,16 @@ const v = (id: string, userId: string, file: string, caption: string, hashtags: 
 });
 
 export const videos: Video[] = [
-  v('v1', 'u1', 'ForBiggerBlazes', 'Hoàng hôn rực lửa cuối tuần 🔥', ['travel', 'sunset', 'vietnam'], 'Nhạc nền gốc — Linh Phiêu Lưu', 182_000, 3),
-  v('v2', 'u5', 'ForBiggerJoyrides', 'Thử thách tốc độ, bạn dám không? 🏎️', ['challenge', 'xuhuong'], 'Chill Beat Vol.2', 1_420_000, 6),
-  v('v3', 'u3', 'ForBiggerMeltdowns', 'Khi món ăn không như kỳ vọng 😂', ['cooking', 'funny'], 'Âm thanh gốc — Bếp Nhà An', 96_000, 10),
-  v('v4', 'u2', 'ForBiggerEscapes', 'Mẹo nhỏ: làm việc ở đâu cũng được 💻', ['tech', 'tips', 'remote'], 'Lo-fi Coding', 41_200, 20),
-  v('v5', 'u4', 'ForBiggerFun', 'Behind the scenes buổi quay hôm qua 🎥', ['film', 'bts'], 'Cinematic Pulse', 12_800, 30),
-  v('v6', 'u1', 'SubaruOutbackOnStreetAndDirt', 'Đường đèo Hà Giang mùa này 😍', ['travel', 'hagiang', 'roadtrip'], 'Road Trip Anthem', 640_000, 48),
-  v('v7', 'u5', 'TearsOfSteel', 'Khi phim khoa học viễn tưởng gặp dance 🤖', ['dance', 'scifi', 'xuhuong'], 'Neon Nights', 2_900_000, 72),
-  v('v8', 'u4', 'Sintel', 'Phân tích màu sắc trong phim hoạt hình 🎨', ['film', 'animation'], 'Âm thanh gốc — Khoa Films', 77_000, 96),
-  v('v9', 'u2', 'BigBuckBunny', 'Render 3D bằng phần mềm miễn phí 🐰', ['tech', 'blender', '3d'], 'Synthwave Dreams', 230_000, 120),
-  v('v10', 'u3', 'ElephantsDream', 'Ý tưởng decor bếp siêu lạ 🐘', ['home', 'decor'], 'Dreamy Piano', 58_000, 150),
+  v('v1', 'u1', 'pixabay', 'Hoàng hôn rực lửa cuối tuần 🔥', ['travel', 'sunset', 'vietnam'], 'Nhạc nền gốc — Linh Phiêu Lưu', 182_000, 3),
+  v('v2', 'u5', 'friday', 'Thử thách tốc độ, bạn dám không? 🏎️', ['challenge', 'xuhuong'], 'Chill Beat Vol.2', 1_420_000, 6),
+  v('v3', 'u3', 'flower', 'Hoa nở trong bếp nhà mình 🌸', ['cooking', 'funny'], 'Âm thanh gốc — Bếp Nhà An', 96_000, 10),
+  v('v4', 'u2', 'jellyfish', 'Màn hình chờ đẹp nhất năm 💻', ['tech', 'tips', 'remote'], 'Lo-fi Coding', 41_200, 20),
+  v('v5', 'u4', 'sintel', 'Behind the scenes buổi quay hôm qua 🎥', ['film', 'bts'], 'Cinematic Pulse', 12_800, 30),
+  v('v6', 'u1', 'jellyfish', 'Lặn biển Côn Đảo mùa này 😍', ['travel', 'condao', 'roadtrip'], 'Ocean Anthem', 640_000, 48),
+  v('v7', 'u5', 'bunny', 'Khi hoạt hình gặp dance 🤖', ['dance', 'animation', 'xuhuong'], 'Neon Nights', 2_900_000, 72),
+  v('v8', 'u4', 'sintel', 'Phân tích màu sắc trong phim hoạt hình 🎨', ['film', 'animation'], 'Âm thanh gốc — Khoa Films', 77_000, 96),
+  v('v9', 'u2', 'bunny', 'Render 3D bằng phần mềm miễn phí 🐰', ['tech', 'blender', '3d'], 'Synthwave Dreams', 230_000, 120),
+  v('v10', 'u3', 'flower', 'Ý tưởng decor bếp siêu lạ 🌼', ['home', 'decor'], 'Dreamy Piano', 58_000, 150),
 ];
 
 const commentTexts = [

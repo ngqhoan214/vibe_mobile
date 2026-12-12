@@ -1,20 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { Href, router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassView, ScalePressable, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { colors, gradients, radius, sizes, spacing } from '@/theme';
 
-type TabDef = { name: string; label: string; icon: keyof typeof Ionicons.glyphMap; iconActive: keyof typeof Ionicons.glyphMap };
+type TabDef = {
+  name: string;
+  href: Href;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  iconActive: keyof typeof Ionicons.glyphMap;
+};
 
 export const TABS: TabDef[] = [
-  { name: 'index', label: 'Trang chủ', icon: 'home-outline', iconActive: 'home' },
-  { name: 'discover', label: 'Khám phá', icon: 'compass-outline', iconActive: 'compass' },
-  { name: 'create', label: 'Tạo', icon: 'add', iconActive: 'add' },
-  { name: 'inbox', label: 'Hộp thư', icon: 'chatbubbles-outline', iconActive: 'chatbubbles' },
-  { name: 'profile', label: 'Hồ sơ', icon: 'person-outline', iconActive: 'person' },
+  { name: 'index', href: '/', label: 'Trang chủ', icon: 'home-outline', iconActive: 'home' },
+  { name: 'discover', href: '/discover', label: 'Khám phá', icon: 'compass-outline', iconActive: 'compass' },
+  { name: 'create', href: '/create', label: 'Tạo', icon: 'add', iconActive: 'add' },
+  { name: 'inbox', href: '/inbox', label: 'Hộp thư', icon: 'chatbubbles-outline', iconActive: 'chatbubbles' },
+  { name: 'profile', href: '/profile', label: 'Hồ sơ', icon: 'person-outline', iconActive: 'person' },
 ];
 
 const MARGIN = spacing.md;
@@ -41,8 +47,8 @@ export function GlassTabBar({ state }: Props) {
           const focused = activeName === tab.name;
           const go = () => {
             haptic.select();
-            if (tab.name === 'create') return router.push('/create');
-            router.navigate(tab.name === 'index' ? '/' : `/${tab.name}`);
+            if (tab.name === 'create') return router.push(tab.href);
+            router.navigate(tab.href);
           };
 
           if (tab.name === 'create') {

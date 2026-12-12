@@ -60,15 +60,22 @@ export default function CommentsSheet() {
 
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <View style={styles.head}>
-        <Text variant="headline">{formatCount(total)} bình luận</Text>
-        <IconButton icon="close" label="Đóng" onPress={() => router.back()} style={styles.close} />
-      </View>
       <FlatList
+        style={styles.list}
         data={list}
         keyExtractor={(c) => c.id}
         renderItem={({ item }) => <CommentRow c={item} />}
         keyboardDismissMode="interactive"
+        contentInsetAdjustmentBehavior="never"
+        automaticallyAdjustContentInsets={false}
+        // tiêu đề nằm trong danh sách và dính trên cùng → không bao giờ bị nội dung đè lên
+        stickyHeaderIndices={[0]}
+        ListHeaderComponent={
+          <View style={styles.head}>
+            <Text variant="headline">{formatCount(total)} bình luận</Text>
+            <IconButton icon="close" label="Đóng" onPress={() => router.back()} style={styles.close} />
+          </View>
+        }
         ListEmptyComponent={<EmptyState icon="chatbubble-outline" title="Chưa có bình luận" message="Hãy là người đầu tiên bình luận!" />}
       />
       <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
@@ -92,7 +99,15 @@ export default function CommentsSheet() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
-  head: { alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.lg },
+  list: { flex: 1 },
+  head: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.lg,
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
   close: { position: 'absolute', right: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   body: { flex: 1, gap: spacing.xxs },
