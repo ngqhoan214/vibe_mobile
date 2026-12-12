@@ -28,6 +28,10 @@ export const colors = {
   // lớp phủ trên video
   scrim: 'rgba(0,0,0,0.35)',
   scrimStrong: 'rgba(0,0,0,0.6)',
+
+  // trạng thái nhấn (sáng lên, không phóng to)
+  pressGlow: 'rgba(255,255,255,0.16)',
+  glow: 'rgba(255,255,255,0.9)',
   transparent: 'transparent',
 } as const;
 

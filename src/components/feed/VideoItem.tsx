@@ -155,8 +155,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingHorizontal: spacing.lg,
-    gap: spacing.md,
+    // cột hành động sát mép phải; chú thích bên trái giữ lề chuẩn
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.xs,
+    gap: spacing.sm,
   },
   meta: { flex: 1, gap: spacing.xs },
   authorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' },

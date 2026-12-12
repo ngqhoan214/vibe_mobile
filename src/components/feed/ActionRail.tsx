@@ -1,13 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Share, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
-import { Avatar, ScalePressable, Text } from '@/components/ui';
+import { Pressable, Share, StyleSheet, View } from 'react-native';
+import { Avatar, Text } from '@/components/ui';
 import { formatCount } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { likeCount, saveCount, useAppStore } from '@/store/useAppStore';
-import { colors, motion, radius, sizes, spacing } from '@/theme';
+import { colors, radius, sizes, spacing } from '@/theme';
 import { Video } from '@/types';
+
+/** Bề rộng cố định của cột hành động — VideoItem dùng để chừa chỗ cho chú thích. */
+export const RAIL_WIDTH = 52;
+const ICON_BOX = 48;
 
 type RailButtonProps = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -17,26 +20,29 @@ type RailButtonProps = {
   onPress: () => void;
 };
 
+/**
+ * Nút trên cột hành động: khi nhấn chỉ SÁNG LÊN (quầng sáng phía sau icon),
+ * KHÔNG phóng to/thu nhỏ — kích thước cố định để không bao giờ bị cắt/vỡ bố cục.
+ */
 function RailButton({ icon, label, count, color = colors.text, onPress }: RailButtonProps) {
-  const s = useSharedValue(1);
-  const anim = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (
-    <ScalePressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      style={styles.btn}
-      onPress={() => {
-        s.value = withSequence(withSpring(1.25, motion.spring), withSpring(1, motion.spring));
-        onPress();
-      }}
-    >
-      <Animated.View style={anim}>
-        <Ionicons name={icon} size={sizes.actionRailIcon} color={color} style={styles.iconShadow} />
-      </Animated.View>
-      <Text variant="micro" overlay>
-        {count}
-      </Text>
-    </ScalePressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} style={styles.btn} onPress={onPress}>
+      {({ pressed }) => (
+        <>
+          <View style={[styles.iconBox, pressed && styles.iconBoxPressed]}>
+            <Ionicons
+              name={icon}
+              size={sizes.actionRailIcon}
+              color={color}
+              style={[styles.iconShadow, pressed && styles.iconGlow]}
+            />
+          </View>
+          <Text variant="micro" overlay>
+            {count}
+          </Text>
+        </>
+      )}
+    </Pressable>
   );
 }
 
@@ -51,20 +57,25 @@ export function ActionRail({ video }: { video: Video }) {
   return (
     <View style={styles.rail}>
       <View style={styles.avatarWrap}>
-        <ScalePressable accessibilityLabel={`Hồ sơ ${author.displayName}`} onPress={() => router.push(`/user/${author.id}`)}>
+        <Pressable
+          accessibilityLabel={`Hồ sơ ${author.displayName}`}
+          onPress={() => router.push(`/user/${author.id}`)}
+          style={({ pressed }) => pressed && styles.dim}
+        >
           <Avatar uri={author.avatar} size={sizes.avatar + 4} ring />
-        </ScalePressable>
+        </Pressable>
         {!following && author.id !== meId && (
-          <ScalePressable
+          <Pressable
             accessibilityLabel={`Theo dõi ${author.displayName}`}
-            style={styles.follow}
+            hitSlop={10}
+            style={({ pressed }) => [styles.follow, pressed && styles.followPressed]}
             onPress={() => {
               haptic.success();
               toggleFollow(author.id);
             }}
           >
             <Ionicons name="add" size={14} color={colors.textOnAccent} />
-          </ScalePressable>
+          </Pressable>
         )}
       </View>
 
@@ -108,8 +119,10 @@ export function ActionRail({ video }: { video: Video }) {
 }
 
 const styles = StyleSheet.create({
-  rail: { alignItems: 'center', gap: spacing.lg },
-  avatarWrap: { alignItems: 'center', marginBottom: spacing.sm },
+  rail: { alignItems: 'center', gap: spacing.md, width: RAIL_WIDTH },
+  avatarWrap: { alignItems: 'center', marginBottom: spacing.md },
+  dim: { opacity: 0.7 },
+  followPressed: { backgroundColor: colors.accent },
   follow: {
     position: 'absolute',
     bottom: -10,
@@ -120,6 +133,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  btn: { alignItems: 'center', gap: spacing.xxs, minWidth: sizes.hitSlop },
+  btn: { alignItems: 'center', gap: spacing.xxs, width: RAIL_WIDTH },
+  // khung icon cố định — trạng thái nhấn chỉ đổi nền/quầng sáng, không đổi kích thước
+  iconBox: {
+    width: ICON_BOX,
+    height: ICON_BOX,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconBoxPressed: { backgroundColor: colors.pressGlow },
   iconShadow: { textShadowColor: 'rgba(0,0,0,0.4)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
+  iconGlow: { textShadowColor: colors.glow, textShadowRadius: 14, textShadowOffset: { width: 0, height: 0 } },
 });
