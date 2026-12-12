@@ -155,7 +155,8 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
             windowSize={3}
             initialNumToRender={2}
             maxToRenderPerBatch={2}
-            removeClippedSubviews
+            // KHÔNG dùng removeClippedSubviews: tháo/gắn lại VideoView có thể làm player cũ tự phát lại (log: "chặn phát ngoài màn hình")
+            removeClippedSubviews={false}
             contentInsetAdjustmentBehavior="never"
             ListEmptyComponent={ListEmptyComponent}
             contentContainerStyle={!videos.length && styles.emptyContainer}
