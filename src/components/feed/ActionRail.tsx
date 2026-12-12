@@ -116,7 +116,11 @@ export function ActionRail({ video }: { video: Video }) {
         count={formatCount(video.shares)}
         onPress={() => {
           haptic.tap();
-          Share.share({ message: `${video.caption} — xem trên Vibe`, url: video.uri });
+          Share.share(
+            typeof video.uri === 'string'
+              ? { message: `${video.caption} — xem trên Vibe`, url: video.uri }
+              : { message: `${video.caption} — xem trên Vibe` },
+          );
         }}
       />
     </View>

@@ -1,22 +1,14 @@
 import { AppNotification, Comment, User, Video } from '@/types';
+import { LOCAL_VIDEOS } from './localVideos';
 
 /**
  * Dữ liệu mẫu cho giai đoạn 1 (MVP). Giai đoạn 2 thay bằng API thật qua `src/services`.
- * Video mẫu: các file công khai đã kiểm tra còn truy cập được (12/2026).
- * (Bucket gtv-videos-bucket của Google đã trả 403 — không dùng nữa.)
- * Ảnh bìa: picsum.photos theo seed (ảnh ngẫu nhiên cố định).
+ *
+ * VIDEO: lấy từ thư mục `assets/videos/` (xem docs/VIDEOS.md).
+ *   Thả file .mp4/.mov vào đó → chạy `npm run videos` → app tự nhận.
+ *   Mỗi file = 1 bài đăng; thông tin (tác giả, chú thích, hashtag...) lấy lần lượt từ POST_META.
+ *   Ảnh bìa tự tạo từ khung hình video (src/lib/useVideoThumbnail.ts).
  */
-const TV = 'https://test-videos.co.uk/vids';
-const MDN = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos';
-const CLIPS = {
-  bunny: `${TV}/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_5MB.mp4`,
-  jellyfish: `${TV}/jellyfish/mp4/h264/720/Jellyfish_720_10s_5MB.mp4`,
-  sintel: `${TV}/sintel/mp4/h264/720/Sintel_720_10s_5MB.mp4`,
-  flower: `${MDN}/flower.mp4`,
-  friday: `${MDN}/friday.mp4`,
-  pixabay: 'https://cdn.pixabay.com/video/2023/10/12/184734-873923034_large.mp4',
-} as const;
-type Clip = keyof typeof CLIPS;
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 const avatar = (n: number) => `https://i.pravatar.cc/300?img=${n}`;
 
@@ -31,33 +23,41 @@ export const users: User[] = [
   { id: 'u5', username: 'mai.dance', displayName: 'Mai Nhảy', avatar: avatar(16), bio: 'Dance cover · choreo', followers: 2_030_000, following: 98, likes: 51_000_000 },
 ];
 
-const v = (id: string, userId: string, clip: Clip, caption: string, hashtags: string[], sound: string, likes: number, hoursAgo: number): Video => ({
-  id,
-  userId,
-  uri: CLIPS[clip],
-  thumbnail: `https://picsum.photos/seed/vibe-${id}/540/960`,
-  caption,
-  hashtags,
-  sound,
-  likes,
-  comments: Math.round(likes / 37),
-  shares: Math.round(likes / 90),
-  saves: Math.round(likes / 25),
-  createdAt: ago(hoursAgo),
+type PostMeta = Pick<Video, 'userId' | 'caption' | 'hashtags' | 'sound' | 'likes'> & { hoursAgo: number };
+
+/** Thông tin bài đăng gán lần lượt cho từng video trong assets/videos/ (đủ cho 10 video, quá thì quay vòng). */
+const POST_META: PostMeta[] = [
+  { userId: 'u1', caption: 'Khoảnh khắc cuối tuần 🔥', hashtags: ['xuhuong', 'vietnam', 'travel'], sound: 'Nhạc nền gốc — Linh Phiêu Lưu', likes: 182_000, hoursAgo: 3 },
+  { userId: 'u5', caption: 'Thử thách mới, bạn dám không? 💃', hashtags: ['dance', 'challenge', 'xuhuong'], sound: 'Chill Beat Vol.2', likes: 1_420_000, hoursAgo: 6 },
+  { userId: 'u3', caption: 'Xem đến cuối nhé 😂', hashtags: ['funny', 'vietnam'], sound: 'Âm thanh gốc — Bếp Nhà An', likes: 96_000, hoursAgo: 10 },
+  { userId: 'u2', caption: 'Mẹo nhỏ mỗi ngày 💡', hashtags: ['tips', 'tech'], sound: 'Lo-fi Coding', likes: 41_200, hoursAgo: 20 },
+  { userId: 'u4', caption: 'Behind the scenes 🎥', hashtags: ['film', 'bts'], sound: 'Cinematic Pulse', likes: 12_800, hoursAgo: 30 },
+  { userId: 'u1', caption: 'Đi đâu cũng được, miễn là đi 😍', hashtags: ['travel', 'roadtrip'], sound: 'Road Trip Anthem', likes: 640_000, hoursAgo: 48 },
+  { userId: 'u5', caption: 'Choreo mới ra lò 🤖', hashtags: ['dance', 'xuhuong'], sound: 'Neon Nights', likes: 2_900_000, hoursAgo: 72 },
+  { userId: 'u4', caption: 'Màu phim này đỉnh thật 🎨', hashtags: ['film', 'color'], sound: 'Âm thanh gốc — Khoa Films', likes: 77_000, hoursAgo: 96 },
+  { userId: 'u2', caption: 'Setup góc làm việc 💻', hashtags: ['tech', 'setup'], sound: 'Synthwave Dreams', likes: 230_000, hoursAgo: 120 },
+  { userId: 'u3', caption: 'Món ngon 10 phút 🍜', hashtags: ['cooking', 'food'], sound: 'Dreamy Piano', likes: 58_000, hoursAgo: 150 },
+];
+
+export const videos: Video[] = LOCAL_VIDEOS.map((clip, i) => {
+  const m = POST_META[i % POST_META.length];
+  return {
+    id: `v${i + 1}`,
+    userId: m.userId,
+    uri: clip.source,
+    caption: m.caption,
+    hashtags: m.hashtags,
+    sound: m.sound,
+    likes: m.likes,
+    comments: Math.round(m.likes / 37),
+    shares: Math.round(m.likes / 90),
+    saves: Math.round(m.likes / 25),
+    createdAt: ago(m.hoursAgo),
+  };
 });
 
-export const videos: Video[] = [
-  v('v1', 'u1', 'pixabay', 'Hoàng hôn rực lửa cuối tuần 🔥', ['travel', 'sunset', 'vietnam'], 'Nhạc nền gốc — Linh Phiêu Lưu', 182_000, 3),
-  v('v2', 'u5', 'friday', 'Thử thách tốc độ, bạn dám không? 🏎️', ['challenge', 'xuhuong'], 'Chill Beat Vol.2', 1_420_000, 6),
-  v('v3', 'u3', 'flower', 'Hoa nở trong bếp nhà mình 🌸', ['cooking', 'funny'], 'Âm thanh gốc — Bếp Nhà An', 96_000, 10),
-  v('v4', 'u2', 'jellyfish', 'Màn hình chờ đẹp nhất năm 💻', ['tech', 'tips', 'remote'], 'Lo-fi Coding', 41_200, 20),
-  v('v5', 'u4', 'sintel', 'Behind the scenes buổi quay hôm qua 🎥', ['film', 'bts'], 'Cinematic Pulse', 12_800, 30),
-  v('v6', 'u1', 'jellyfish', 'Lặn biển Côn Đảo mùa này 😍', ['travel', 'condao', 'roadtrip'], 'Ocean Anthem', 640_000, 48),
-  v('v7', 'u5', 'bunny', 'Khi hoạt hình gặp dance 🤖', ['dance', 'animation', 'xuhuong'], 'Neon Nights', 2_900_000, 72),
-  v('v8', 'u4', 'sintel', 'Phân tích màu sắc trong phim hoạt hình 🎨', ['film', 'animation'], 'Âm thanh gốc — Khoa Films', 77_000, 96),
-  v('v9', 'u2', 'bunny', 'Render 3D bằng phần mềm miễn phí 🐰', ['tech', 'blender', '3d'], 'Synthwave Dreams', 230_000, 120),
-  v('v10', 'u3', 'flower', 'Ý tưởng decor bếp siêu lạ 🌼', ['home', 'decor'], 'Dreamy Piano', 58_000, 150),
-];
+/** id video thứ i (quay vòng) — để thông báo mẫu luôn trỏ tới video có thật */
+const vid = (i: number) => videos[i % Math.max(1, videos.length)]?.id;
 
 const commentTexts = [
   'Đỉnh quá trời luôn 😍',
@@ -80,11 +80,11 @@ export const comments: Comment[] = videos.flatMap((video, vi) =>
 );
 
 export const notifications: AppNotification[] = [
-  { id: 'n1', kind: 'like', userId: 'u5', videoId: 'v2', createdAt: ago(0.2), read: false },
+  { id: 'n1', kind: 'like', userId: 'u5', videoId: vid(1), createdAt: ago(0.2), read: false },
   { id: 'n2', kind: 'follow', userId: 'u1', createdAt: ago(1), read: false },
-  { id: 'n3', kind: 'comment', userId: 'u3', videoId: 'v3', text: 'Công thức này ngon lắm!', createdAt: ago(3), read: false },
-  { id: 'n4', kind: 'mention', userId: 'u2', videoId: 'v4', text: 'nhắc đến bạn trong một bình luận', createdAt: ago(8), read: true },
-  { id: 'n5', kind: 'like', userId: 'u4', videoId: 'v5', createdAt: ago(26), read: true },
+  { id: 'n3', kind: 'comment', userId: 'u3', videoId: vid(2), text: 'Video này hay lắm!', createdAt: ago(3), read: false },
+  { id: 'n4', kind: 'mention', userId: 'u2', videoId: vid(0), text: 'nhắc đến bạn trong một bình luận', createdAt: ago(8), read: true },
+  { id: 'n5', kind: 'like', userId: 'u4', videoId: vid(1), createdAt: ago(26), read: true },
   { id: 'n6', kind: 'follow', userId: 'u3', createdAt: ago(50), read: true },
 ];
 

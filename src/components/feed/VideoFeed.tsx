@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, FlatListProps, Keyboard, LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, FlatListProps, Keyboard, LayoutChangeEvent, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { runOnJS, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommentsPanel } from '@/components/comments/CommentsPanel';
@@ -22,11 +22,14 @@ export type VideoFeedProps = {
 
 /** Tỉ lệ chiều cao bảng bình luận (xem docs/design/01-comments-and-contextual-search.md). */
 const PANEL_RATIO = 0.62;
+/** Tỉ lệ cắt bớt mỗi đầu (trên/dưới) của video khi thu nhỏ — yêu cầu chủ dự án: 17%. */
+const CROP = 0.17;
 
 /** Danh sách video dọc, snap từng màn hình, chỉ phát video đang hiển thị. */
 export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, ListEmptyComponent, onActiveChange }: VideoFeedProps) {
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
+  const { width } = useWindowDimensions();
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const progress = useSharedValue(0);
@@ -56,15 +59,27 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
 
   const onLayout = (e: LayoutChangeEvent) => setHeight(Math.round(e.nativeEvent.layout.height));
 
+  /**
+   * Hình học khi mở bình luận (docs/design/01 mục A4):
+   * video cắt CROP trên + CROP dưới, phần giữa phóng vừa vùng trống phía trên bảng bình luận.
+   */
   const geometry = useMemo(() => {
     const panelHeight = Math.round(height * PANEL_RATIO);
-    const avail = Math.max(1, height - panelHeight - insets.top - spacing.sm);
+    const top = insets.top + spacing.xs;
+    const avail = Math.max(1, height - panelHeight - top - spacing.sm);
+    const visible = height * (1 - 2 * CROP); // chiều cao phần video còn lại sau khi cắt
+    const scale = height ? Math.min(1, avail / visible) : 1;
+    const shownW = width * scale;
     return {
+      width,
       panelHeight,
-      scale: height ? avail / height : 1,
-      translateY: insets.top + avail / 2 - height / 2,
+      scale,
+      translateY: top + avail / 2 - height / 2,
+      clipTop: top,
+      clipBottom: height - top - avail,
+      clipSide: Math.max(0, (width - shownW) / 2),
     };
-  }, [height, insets.top]);
+  }, [height, width, insets.top]);
 
   // mở/đóng bằng timing + easing (KHÔNG spring) → vào thẳng vị trí, không nảy lên xuống
   const openComments = useCallback(

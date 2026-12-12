@@ -39,6 +39,7 @@
   - `src/theme/` – design tokens.
   - `src/components/ui/` – component nền tảng; `src/components/<feature>/` – component theo tính năng.
   - `src/data/` – nguồn dữ liệu (hiện là mock; sau thay bằng API qua cùng interface trong `src/services`).
+  - `assets/videos/` – video mẫu đóng gói trong app; thêm/xoá xong chạy `npm run videos` (xem `docs/VIDEOS.md`). Không dùng URL video mẫu bên ngoài.
   - `src/store/` – state toàn cục (zustand).
   - `src/types/` – kiểu dữ liệu dùng chung.
 - Video: `expo-video`. Danh sách feed: `FlatList` phân trang theo chiều cao màn hình, chỉ phát video đang hiển thị.

@@ -5,7 +5,17 @@ import { motion } from '@/theme';
 /** Mở/đóng bảng bình luận: timing + easing, không nảy. */
 export const SHEET_TIMING = { duration: motion.sheet, easing: Easing.out(Easing.cubic) };
 
-export type CommentGeometry = { scale: number; translateY: number; panelHeight: number };
+export type CommentGeometry = {
+  /** bề rộng feed (để giữ video đúng toạ độ màn hình khi bị clip) */
+  width: number;
+  scale: number;
+  translateY: number;
+  panelHeight: number;
+  /** khung nhìn video sau khi cắt (inset so với toàn màn hình) */
+  clipTop: number;
+  clipBottom: number;
+  clipSide: number;
+};
 
 export type FeedContextValue = {
   /** id video đang mở bình luận (null = đóng) */

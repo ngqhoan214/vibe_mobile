@@ -6,6 +6,7 @@ import { ReactElement } from 'react';
 import { FlatList, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { ScalePressable, Text } from '@/components/ui';
 import { formatCount } from '@/lib/format';
+import { useVideoThumbnail } from '@/lib/useVideoThumbnail';
 import { colors, gradients, radius, spacing } from '@/theme';
 import { Video } from '@/types';
 
@@ -15,6 +16,7 @@ export type VideoThumbProps = { video: Video; width: number; source?: string; ro
 
 /** Ô thumbnail video — dùng chung cho lưới (Hồ sơ, Tìm kiếm) và hàng ngang (Video tương tự). */
 export function VideoThumb({ video, width, source = 'all', rounded = radius.sm / 2 }: VideoThumbProps) {
+  const thumb = useVideoThumbnail(video);
   return (
     <ScalePressable
       scaleTo={0.97}
@@ -22,7 +24,7 @@ export function VideoThumb({ video, width, source = 'all', rounded = radius.sm /
       onPress={() => router.push({ pathname: '/video/[id]', params: { id: video.id, source } })}
       style={{ width, height: width * THUMB_RATIO, borderRadius: rounded, overflow: 'hidden' }}
     >
-      <Image source={{ uri: video.thumbnail }} style={styles.img} contentFit="cover" transition={150} />
+      <Image source={thumb} style={styles.img} contentFit="cover" transition={150} />
       <LinearGradient colors={gradients.videoBottom} style={styles.shade} />
       <View style={styles.stat}>
         <Ionicons name="play-outline" size={12} color={colors.text} />

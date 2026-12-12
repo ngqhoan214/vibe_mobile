@@ -13,8 +13,10 @@ export type User = {
 export type Video = {
   id: string;
   userId: string;
-  uri: string;
-  thumbnail: string;
+  /** URL (string) hoặc file đóng gói trong app (`require(...)` → number) */
+  uri: string | number;
+  /** ảnh bìa; để trống → tự tạo từ khung hình video (useVideoThumbnail) */
+  thumbnail?: string;
   caption: string;
   hashtags: string[];
   sound: string;

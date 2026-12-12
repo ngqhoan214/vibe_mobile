@@ -9,6 +9,7 @@ import { GestureResponderEvent, Pressable, StyleSheet, View } from 'react-native
 import Animated, { FadeIn, FadeOut, useAnimatedStyle } from 'react-native-reanimated';
 import { Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
+import { useVideoThumbnail } from '@/lib/useVideoThumbnail';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, gradients, radius, sizes, spacing } from '@/theme';
 import { Video } from '@/types';
@@ -31,8 +32,8 @@ export type VideoItemProps = {
 
 const DOUBLE_TAP_MS = 280;
 
-function Player({ uri, playing, onProgress }: { uri: string; playing: boolean; onProgress: (p: number) => void }) {
-  const player = useVideoPlayer(uri, (p) => {
+function Player({ source, playing, onProgress }: { source: string | number; playing: boolean; onProgress: (p: number) => void }) {
+  const player = useVideoPlayer(source, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
   });
@@ -89,24 +90,40 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
   const playing = active && focused && !paused;
   const commentsOpen = active && commentsFor === video.id;
 
-  // video co lên trên khi mở bình luận (chỉ transform → chạy trên UI thread)
-  const mediaStyle = useAnimatedStyle(() => {
-    if (!active) return { transform: [], borderRadius: 0 };
-    const p = progress.value;
-    const s = 1 + (geometry.scale - 1) * p;
+  /*
+   * Mở bình luận: video co lên trên và bị CẮT 17% trên + 17% dưới (geometry.crop) để phần giữa to, rõ hơn.
+   * - `clip`: khung nhìn (overflow hidden), co từ toàn màn hình về hình chữ nhật đã cắt.
+   * - `media`: video thật, bù vị trí của clip để luôn ở toạ độ màn hình, rồi scale/translate.
+   */
+  const clipStyle = useAnimatedStyle(() => {
+    const p = active ? progress.value : 0;
     return {
-      transform: [{ translateY: geometry.translateY * p }, { scale: s }],
-      borderRadius: (radius.lg / Math.max(s, 0.01)) * p,
+      top: geometry.clipTop * p,
+      bottom: geometry.clipBottom * p,
+      left: geometry.clipSide * p,
+      right: geometry.clipSide * p,
+      borderRadius: radius.lg * p,
+    };
+  }, [active, geometry]);
+
+  const mediaStyle = useAnimatedStyle(() => {
+    const p = active ? progress.value : 0;
+    return {
+      top: -geometry.clipTop * p,
+      left: -geometry.clipSide * p,
+      transform: [{ translateY: geometry.translateY * p }, { scale: 1 + (geometry.scale - 1) * p }],
     };
   }, [active, geometry]);
 
   const chromeStyle = useAnimatedStyle(() => ({ opacity: active ? 1 - progress.value : 1 }), [active]);
+  const thumb = useVideoThumbnail(video);
 
   return (
     <View style={[styles.root, { height }]}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.media, mediaStyle]}>
-        {!!video.thumbnail && <Image source={{ uri: video.thumbnail }} style={StyleSheet.absoluteFill} contentFit="cover" />}
-        {near && <Player uri={video.uri} playing={playing} onProgress={setProgress} />}
+      <Animated.View style={[styles.clip, clipStyle]}>
+      <Animated.View style={[styles.media, { width: geometry.width, height }, mediaStyle]}>
+        {thumb && <Image source={thumb} style={StyleSheet.absoluteFill} contentFit="cover" />}
+        {near && <Player source={video.uri} playing={playing} onProgress={setProgress} />}
 
         <Animated.View style={[StyleSheet.absoluteFill, chromeStyle]} pointerEvents="none">
           <LinearGradient colors={gradients.videoTop} style={styles.topShade} />
@@ -128,6 +145,7 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
         {bursts.map((b) => (
           <HeartBurst key={b.id} burst={b} onDone={removeBurst} />
         ))}
+      </Animated.View>
       </Animated.View>
 
       <Animated.View
@@ -172,7 +190,8 @@ export const VideoItem = memo(VideoItemBase);
 
 const styles = StyleSheet.create({
   root: { width: '100%', backgroundColor: colors.bg, overflow: 'hidden' },
-  media: { overflow: 'hidden', backgroundColor: colors.bg },
+  clip: { position: 'absolute', overflow: 'hidden', backgroundColor: colors.bg },
+  media: { position: 'absolute', backgroundColor: colors.bg },
   topShade: { position: 'absolute', top: 0, left: 0, right: 0, height: 160 },
   bottomShade: { position: 'absolute', bottom: 0, left: 0, right: 0, height: '45%' },
   pauseIcon: { ...StyleSheet.absoluteFill,alignItems: 'center', justifyContent: 'center' },
