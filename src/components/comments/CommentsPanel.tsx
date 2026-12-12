@@ -151,15 +151,10 @@ export type CommentsPanelProps = {
   onClose: () => void;
   /** "sheet" = bảng trượt từ dưới (dọc) · "side" = cột bên phải khi xem ngang (docs/design/03 mục C) */
   variant?: 'sheet' | 'side';
-  /**
-   * Chế độ "side" nằm trong lớp xoay 90° (bàn phím iOS vẫn bật theo chiều dọc) → không gõ tại chỗ:
-   * bấm viết/trả lời gọi onCompose (thoát toàn màn hình rồi mở bình luận dọc).
-   */
-  onCompose?: () => void;
 };
 
 /** Bảng bình luận dưới video đã thu nhỏ. Đóng: ✕, kéo xuống bất kỳ đâu, hoặc chạm vùng video. */
-export function CommentsPanel({ videoId, height, progress, onClose, variant = 'sheet', onCompose }: CommentsPanelProps) {
+export function CommentsPanel({ videoId, height, progress, onClose, variant = 'sheet' }: CommentsPanelProps) {
   const side = variant === 'side';
   const insets = useSafeAreaInsets();
   const all = useAppStore((s) => s.comments);
@@ -172,35 +167,6 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
   const [shown, setShown] = useState<Record<string, number>>({});
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const listOffset = useRef(0);
-  const listRef = useRef<FlatList<Comment>>(null);
-  const listSize = useRef({ content: 0, view: 0 });
-
-  /*
-   * Chế độ "side" nằm trong lớp xoay 90°: cuộn gốc của iOS không nhận đúng cú vuốt
-   * → tự cuộn bằng tay, quy đổi trục: vuốt "lên/xuống" theo video (hệ ngang) = vuốt ngang trên màn hình thật.
-   * Hệ ngang xoay 90° theo chiều kim đồng hồ: dy(ngang) = −dx(màn hình).
-   */
-  const rotatedScroll = useMemo(() => {
-    let start = 0;
-    const clamp = (y: number) => Math.max(0, Math.min(y, Math.max(0, listSize.current.content - listSize.current.view)));
-    return PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderGrant: () => {
-        start = listOffset.current;
-      },
-      onPanResponderMove: (_, g) => {
-        const y = clamp(start + g.dx);
-        listOffset.current = y;
-        listRef.current?.scrollToOffset({ offset: y, animated: false });
-      },
-      onPanResponderRelease: (_, g) => {
-        // vuốt nhanh → trôi thêm theo đà
-        const y = clamp(listOffset.current + g.vx * 250);
-        listOffset.current = y;
-        listRef.current?.scrollToOffset({ offset: y, animated: true });
-      },
-    });
-  }, []);
 
   const { roots, repliesOf } = useMemo(() => {
     const mine = all.filter((c) => c.videoId === videoId);
@@ -232,7 +198,6 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
 
   const startReply = (c: Comment) => {
     haptic.tap();
-    if (side && onCompose) return onCompose();
     setReplyTo({ rootId: c.parentId ?? c.id, userId: c.userId });
     inputRef.current?.focus();
   };
@@ -271,17 +236,8 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
           <IconButton icon="close" label="Đóng bình luận" onPress={onClose} style={styles.close} />
         </View>
 
-        <View style={styles.flex} {...(side ? rotatedScroll.panHandlers : {})}>
         <FlatList
-          ref={listRef}
           style={styles.flex}
-          scrollEnabled={!side}
-          onLayout={(e) => {
-            listSize.current.view = e.nativeEvent.layout.height;
-          }}
-          onContentSizeChange={(_, h) => {
-            listSize.current.content = h;
-          }}
           data={roots}
           keyExtractor={(c) => c.id}
           extraData={shown}
@@ -307,7 +263,6 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
           automaticallyAdjustContentInsets={false}
           ListEmptyComponent={<EmptyState icon="chatbubble-outline" title="Chưa có bình luận" message="Hãy là người đầu tiên bình luận!" />}
         />
-        </View>
 
         {replyTo && (
           <View style={styles.replyBar}>
@@ -318,14 +273,6 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
           </View>
         )}
 
-        {side && onCompose ? (
-          <Pressable onPress={onCompose} accessibilityRole="button" accessibilityLabel="Viết bình luận" style={({ pressed }) => [styles.inputBar, pressed && styles.dim]}>
-            <Avatar uri={me.avatar} size={sizes.avatarSm} />
-            <Text variant="body" tone="tertiary" style={styles.flex}>
-              Viết bình luận...
-            </Text>
-          </Pressable>
-        ) : (
         <View style={[styles.inputBar, { paddingBottom: side ? spacing.md : Math.max(insets.bottom, spacing.md) }]}>
           <Avatar uri={me.avatar} size={sizes.avatarSm} />
           <TextInput
@@ -342,7 +289,6 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
           />
           <IconButton icon="arrow-up-circle" label="Gửi" size={sizes.iconLg} color={text.trim() ? colors.accent : colors.textTertiary} onPress={send} />
         </View>
-        )}
       </KeyboardAvoidingView>
     </Animated.View>
   );

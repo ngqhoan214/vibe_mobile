@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, FlatListProps, Keyboard, LayoutChangeEvent, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommentsPanel } from '@/components/comments/CommentsPanel';
 import { useUIStore } from '@/store/useUIStore';
@@ -31,7 +30,7 @@ const CROP = 0.17;
 export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, ListEmptyComponent, onActiveChange }: VideoFeedProps) {
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
-  const { width: windowW } = useWindowDimensions();
+  const { width: windowW, height: windowH } = useWindowDimensions();
   /** bề ngang theo bố cục dọc thật — không đổi nếu cửa sổ bị xoay ngang */
   const [layoutW, setLayoutW] = useState(0);
   const width = layoutW || windowW;
@@ -161,6 +160,11 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
   useEffect(() => {
     if (height > 0) listRef.current?.scrollToOffset({ offset: activeRef.current * height, animated: false });
   }, [height]);
+  // xem ngang xong, cửa sổ dọc lại → căn đúng video đang xem
+  const portrait = windowW < windowH;
+  useEffect(() => {
+    if (portrait && height > 0) listRef.current?.scrollToOffset({ offset: activeRef.current * height, animated: false });
+  }, [portrait, height]);
   const onVideoEnded = useCallback(() => {
     if (!videos.length) return;
     const next = (activeRef.current + 1) % videos.length;
@@ -237,7 +241,6 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
         {commentsFor && height > 0 && (
           <CommentsPanel videoId={commentsFor} height={geometry.panelHeight} progress={progress} onClose={closeComments} />
         )}
-        {fullscreenFor && <StatusBar hidden animated />}
         {creatorId && height > 0 && focused && !fullscreenFor && (
           <CreatorPanel userId={creatorId} width={width} creatorX={creatorX} onSettle={settleCreator} />
         )}

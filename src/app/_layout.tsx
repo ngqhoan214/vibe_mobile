@@ -1,9 +1,12 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { colors } from '@/theme';
 
 SystemUI.setBackgroundColorAsync(colors.bg);
+// app luôn dọc; chỉ khi xem toàn màn hình video ngang mới mở xoay (src/lib/orientation.ts)
+ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
 
 const navTheme = {
   ...DarkTheme,

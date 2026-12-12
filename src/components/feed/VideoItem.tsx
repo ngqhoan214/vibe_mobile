@@ -5,18 +5,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useVideoPlayer, VideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GestureResponderEvent, PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { GestureResponderEvent, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GlassView, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { claimPlayback, isPlaybackOwner, positionOf, releasePlayback, rememberPosition } from '@/lib/playback';
+import { lockLandscape, lockPortrait } from '@/lib/orientation';
 import { useVideoFrame } from '@/lib/useVideoThumbnail';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, gradients, motion, radius, sizes, spacing } from '@/theme';
 import { Video } from '@/types';
 import { ActionRail } from './ActionRail';
-import { ROTATE_TIMING, useFeed } from './FeedContext';
+import { useFeed } from './FeedContext';
 import { FullscreenLayer } from './FullscreenLayer';
 import { ProgressScrubber } from './ProgressScrubber';
 import { Burst, HeartBurst } from './HeartBurst';
@@ -269,55 +269,50 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
   }, [landscape, aspect, geometry, height]);
 
   /*
-   * TOÀN MÀN HÌNH NGANG (docs/design/03 mục C) — không xoay cửa sổ, không đổi màn:
-   * chính khung video XOAY 90° và PHÓNG TO liền một chuyển động (ROTATE_TIMING), thu nhỏ thì ngược lại.
-   * Video (contain) trong khung W×H rộng W, cao W/aspect; sau khi xoay + phóng s:
-   *   dọc màn hình = W·s ≤ H, ngang màn hình = (W/aspect)·s ≤ W  →  s = min(H/W, aspect).
-   * Mở bình luận khi ngang: cột bình luận nằm "bên phải" hệ ngang = phía dưới màn hình thật
-   * → video thu vào phần còn lại (H − cột) và dời lên nửa bề rộng cột.
+   * TOÀN MÀN HÌNH NGANG (docs/design/03 mục C) — dùng XOAY THẬT của iPhone:
+   * - Vào: ẩn chữ/nút ngay, khoá ngang (iOS tự xoay mượt). Khung video KHÔNG đổi chỗ, chỉ đổi kích thước
+   *   theo cửa sổ ngang (cùng một player → không tải lại, không lệch giây).
+   * - Ra: khoá dọc; chỉ khi cửa sổ đã dọc lại mới bỏ trạng thái toàn màn hình (không thấy bố cục lỡ dở).
+   * Ô video trong feed vẫn giữ chiều cao dọc và nằm đúng đỉnh màn hình (feed không cuộn khi ngang),
+   * nên khung video + điều khiển đặt từ góc trên-trái là phủ kín màn hình ngang.
    */
-  const insets = useSafeAreaInsets();
-  const fs = useSharedValue(0);
-  const fsc = useSharedValue(0);
-  const [layerOn, setLayerOn] = useState(false);
+  const win = useWindowDimensions();
+  const landscapeMode = fullscreen && win.width > win.height;
   const [fsComments, setFsComments] = useState(false);
-  const commentsW = Math.min(height * 0.5, Math.max(320, height * 0.38)) + insets.bottom;
-  const full = useMemo(() => {
-    const W = geometry.width;
-    const s = Math.min(height / W, aspect);
-    const sC = Math.min((height - commentsW) / W, aspect);
-    return { s, sC, ty: -commentsW / 2 };
-  }, [geometry.width, height, aspect, commentsW]);
-
+  const [speed, setSpeed] = useState(1);
+  const commentsW = Math.min(win.width * 0.45, Math.max(320, win.width * 0.38));
+  const seenLandscape = useRef(false);
   useEffect(() => {
-    if (fullscreen) {
-      setLayerOn(true);
-      fs.value = withTiming(1, ROTATE_TIMING);
-    } else {
-      setFsComments(false);
-      fsc.value = withTiming(0, ROTATE_TIMING);
-      fs.value = withTiming(0, ROTATE_TIMING, (done) => {
-        if (done) runOnJS(setLayerOn)(false);
-      });
+    if (landscapeMode) seenLandscape.current = true;
+    // đã từng ngang mà giờ cửa sổ dọc lại (thoát) → kết thúc toàn màn hình
+    if (fullscreen && !landscapeMode && seenLandscape.current && win.width < win.height) {
+      seenLandscape.current = false;
+      setFullscreen(null);
     }
-  }, [fullscreen, fs, fsc]);
+  }, [fullscreen, landscapeMode, win.width, win.height, setFullscreen]);
   useEffect(() => {
-    fsc.value = withTiming(fsComments ? 1 : 0, ROTATE_TIMING);
-  }, [fsComments, fsc]);
+    if (!fullscreen) {
+      setFsComments(false);
+      setSpeed(1);
+    }
+  }, [fullscreen]);
 
   const enterFullscreen = () => {
     haptic.tap();
     setFullscreen(video.id);
+    lockLandscape();
   };
   const exitFullscreen = useCallback(() => {
     haptic.tap();
-    setFullscreen(null);
-  }, [setFullscreen]);
-  // viết bình luận: thoát ngang (bàn phím chỉ đúng chiều khi dọc) rồi mở bình luận dọc
-  const composeFromFullscreen = useCallback(() => {
-    setFullscreen(null);
-    setTimeout(() => openComments(video.id), ROTATE_TIMING.duration);
-  }, [setFullscreen, openComments, video.id]);
+    lockPortrait();
+  }, []);
+  // rời feed khi đang ngang → trả về dọc
+  useEffect(() => {
+    if (!fullscreen) return;
+    return () => {
+      lockPortrait();
+    };
+  }, [fullscreen]);
 
   const clipStyle = useAnimatedStyle(() => {
     const p = active ? progress.value : 0;
@@ -332,35 +327,36 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
 
   const mediaStyle = useAnimatedStyle(() => {
     const p = active ? progress.value : 0;
-    const f = fs.value;
-    const fullScale = full.s + (full.sC - full.s) * fsc.value;
     return {
       top: -geometry.clipTop * p,
       left: -shape.side * p,
-      transform: [
-        { translateY: geometry.translateY * p + full.ty * fsc.value * f },
-        { rotate: `${90 * f}deg` },
-        { scale: (1 + (shape.scale - 1) * p) * (1 + (fullScale - 1) * f) },
-      ],
+      transform: [{ translateY: geometry.translateY * p }, { scale: 1 + (shape.scale - 1) * p }],
     };
-  }, [active, geometry, shape, full]);
+  }, [active, geometry, shape]);
 
-  // chữ, nút, bóng mờ: ẩn khi mở bình luận hoặc khi xoay sang toàn màn hình
-  const chromeStyle = useAnimatedStyle(() => ({ opacity: (active ? 1 - progress.value : 1) * (1 - fs.value) }), [active]);
+  // chữ, nút, bóng mờ: ẩn khi mở bình luận; ẩn hẳn ngay khi vào toàn màn hình
+  const chromeStyle = useAnimatedStyle(() => ({ opacity: fullscreen ? 0 : active ? 1 - progress.value : 1 }), [active, fullscreen]);
   /** vị trí đáy khung video ngang (để đặt nút Toàn màn hình ngay dưới) */
   const landscapeBottom = landscape ? height / 2 + geometry.width / aspect / 2 : 0;
 
   return (
-    <Animated.View {...(commentsOpen || layerOn ? {} : swipe.panHandlers)} style={[styles.root, { height }]}>
+    <Animated.View {...(commentsOpen || fullscreen ? {} : swipe.panHandlers)} style={[styles.root, { height }]}>
       <Animated.View style={[styles.clip, clipStyle]}>
-      <Animated.View style={[styles.media, { width: geometry.width, height }, mediaStyle]}>
+      <Animated.View
+        style={[
+          styles.media,
+          landscapeMode
+            ? { width: win.width - (fsComments ? commentsW : 0), height: win.height, top: 0, left: 0 }
+            : [{ width: geometry.width, height }, mediaStyle],
+        ]}
+      >
         {thumb && <Image source={thumb} style={StyleSheet.absoluteFill} contentFit={fit} />}
         {near && (
           <Player
             videoId={video.id}
             source={video.uri}
             playing={playing}
-            rate={boosting ? 2 : 1}
+            rate={boosting ? 2 : speed}
             autoAdvance={autoAdvance}
             fit={fit}
             onEnded={onVideoEnded}
@@ -385,7 +381,7 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
           }
         />
 
-        {paused && active && !boosting && !layerOn && (
+        {paused && active && !boosting && !fullscreen && (
           <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.pauseIcon} pointerEvents="none">
             <Ionicons name="play" size={72} color={colors.textSecondary} />
           </Animated.View>
@@ -406,7 +402,7 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
         </Animated.View>
       )}
 
-      {landscape && !commentsOpen && !boosting && !scrubbing && !layerOn && (
+      {landscape && !commentsOpen && !boosting && !scrubbing && !fullscreen && (
         <Animated.View style={[styles.fullWrap, { top: landscapeBottom + spacing.md }, chromeStyle]} pointerEvents="box-none">
           <Pressable
             accessibilityRole="button"
@@ -426,7 +422,7 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
 
       <Animated.View
         style={[styles.overlay, { paddingBottom: bottomInset + (paused && active && !boosting ? spacing.xxl * 2 : spacing.xxl) }, chromeStyle, (boosting || scrubbing) && styles.hidden]}
-        pointerEvents={commentsOpen || boosting || scrubbing || layerOn ? 'none' : 'box-none'}
+        pointerEvents={commentsOpen || boosting || scrubbing || fullscreen ? 'none' : 'box-none'}
       >
         <View style={styles.meta} pointerEvents="box-none">
           <Pressable onPress={() => settleCreator(true)} accessibilityRole="link" style={styles.authorRow}>
@@ -455,7 +451,7 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
         <ActionRail video={video} />
       </Animated.View>
 
-      {active && !commentsOpen && !layerOn && (
+      {active && !commentsOpen && !fullscreen && (
         <Animated.View style={[StyleSheet.absoluteFill, chromeStyle]} pointerEvents="box-none">
           <ProgressScrubber
             current={time.current}
@@ -470,15 +466,11 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
         </Animated.View>
       )}
 
-      {layerOn && (
+      {landscapeMode && (
         <FullscreenLayer
-          width={height}
-          height={geometry.width}
-          // hệ ngang (xoay 90° theo chiều kim đồng hồ): trái = đỉnh màn hình (Dynamic Island), phải = đáy (home indicator)
-          insets={{ left: insets.top, right: insets.bottom, top: insets.right, bottom: insets.left }}
-          progress={fs}
-          videoId={video.id}
-          commentCount={video.comments}
+          video={video}
+          width={win.width}
+          height={win.height}
           paused={paused}
           onTogglePause={() => setPaused((v) => !v)}
           onExit={exitFullscreen}
@@ -487,13 +479,14 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
           onScrubStart={onScrubStart}
           onSeek={onSeek}
           onScrubEnd={onScrubEnd}
+          speed={speed}
+          onSpeed={setSpeed}
           commentsOpen={fsComments}
           commentsWidth={commentsW}
           onToggleComments={() => {
             haptic.tap();
             setFsComments((v) => !v);
           }}
-          onCompose={composeFromFullscreen}
         />
       )}
     </Animated.View>

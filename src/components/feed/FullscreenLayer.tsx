@@ -1,29 +1,27 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, SharedValue, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommentsPanel } from '@/components/comments/CommentsPanel';
-import { GlassView, IconButton, Text } from '@/components/ui';
+import { Avatar, GlassView, IconButton, Text } from '@/components/ui';
 import { formatCount } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
+import { likeCount, saveCount, useAppStore } from '@/store/useAppStore';
 import { colors, motion, sizes, spacing } from '@/theme';
+import { Video } from '@/types';
 import { ProgressScrubber } from './ProgressScrubber';
 
 /** điều khiển tự ẩn sau khoảng này khi đang phát */
 const CONTROLS_HIDE_MS = 3000;
-
-export type LandscapeInsets = { left: number; right: number; top: number; bottom: number };
+/** tốc độ phát xoay vòng khi bấm nút "1x" */
+const SPEEDS = [1, 1.5, 2, 0.5] as const;
 
 export type FullscreenLayerProps = {
-  /** kích thước theo hệ toạ độ NGANG (rộng = chiều cao màn hình, cao = bề ngang màn hình) */
+  video: Video;
+  /** kích thước màn hình NGANG thật (iPhone đã xoay) */
   width: number;
   height: number;
-  /** vùng an toàn đã quy đổi sang hệ ngang */
-  insets: LandscapeInsets;
-  /** 0 → 1: tiến trình xoay; lớp mờ theo để không có gì "nhảy" ra trước video */
-  progress: SharedValue<number>;
-  videoId: string;
-  commentCount: number;
   paused: boolean;
   onTogglePause: () => void;
   onExit: () => void;
@@ -32,23 +30,31 @@ export type FullscreenLayerProps = {
   onScrubStart: () => void;
   onSeek: (t: number) => void;
   onScrubEnd: (t: number) => void;
+  speed: number;
+  onSpeed: (rate: number) => void;
   commentsOpen: boolean;
   commentsWidth: number;
   onToggleComments: () => void;
-  onCompose: () => void;
 };
 
 /**
- * Lớp điều khiển toàn màn hình ngang (docs/design/03 mục C).
- * Khung video thật được xoay/phóng to ở VideoItem; lớp này nằm đè lên, xoay 90° cùng chiều,
- * trong suốt ở vùng video. Mặc định CHỈ có video — chạm để hiện điều khiển, tự ẩn sau 3 giây.
+ * Điều khiển toàn màn hình ngang (docs/design/03 mục C) — iPhone xoay thật, nên cuộn/gõ bình luận bình thường.
+ * Bố cục: trên = ← · chú thích · ⋯ / thẻ tác giả + theo dõi; giữa = phát/dừng;
+ * dưới = "00:20 / 00:29", thanh tua, hàng tim · bình luận · lưu ... tốc độ.
+ * Mặc định chỉ có video; chạm → hiện, tự ẩn sau 3 giây khi đang phát.
  */
 export function FullscreenLayer(props: FullscreenLayerProps) {
-  const { width, height, insets, progress, paused, commentsOpen, commentsWidth } = props;
+  const { video, width, height, paused, commentsOpen, commentsWidth } = props;
+  const insets = useSafeAreaInsets();
+  const author = useAppStore((s) => s.users[video.userId]);
+  const meId = useAppStore((s) => s.meId);
+  const liked = useAppStore((s) => !!s.liked[video.id]);
+  const saved = useAppStore((s) => !!s.saved[video.id]);
+  const following = useAppStore((s) => !!s.following[video.userId]);
+
   const [controls, setControls] = useState(false);
   const scrubbing = useRef(false);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const scheduleHide = useCallback(() => {
     if (hideTimer.current) clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => !scrubbing.current && setControls(false), CONTROLS_HIDE_MS);
@@ -63,38 +69,33 @@ export function FullscreenLayer(props: FullscreenLayerProps) {
     },
     [],
   );
+  /** bấm bất kỳ nút nào → giữ điều khiển thêm 3 giây */
+  const touch = (fn: () => void) => () => {
+    fn();
+    scheduleHide();
+  };
 
+  const { onScrubStart: scrubStart, onScrubEnd: scrubEnd } = props;
   const onScrubStart = useCallback(() => {
     scrubbing.current = true;
     if (hideTimer.current) clearTimeout(hideTimer.current);
-    props.onScrubStart();
-  }, [props]);
+    scrubStart();
+  }, [scrubStart]);
   const onScrubEnd = useCallback(
     (t: number) => {
       scrubbing.current = false;
-      props.onScrubEnd(t);
+      scrubEnd(t);
       scheduleHide();
     },
-    [props, scheduleHide],
+    [scrubEnd, scheduleHide],
   );
 
   const show = controls || paused;
-  const fade = useAnimatedStyle(() => ({ opacity: progress.value }));
+  const videoW = width - (commentsOpen ? commentsWidth : 0);
+  const { toggleLike, toggleSave, toggleFollow } = useAppStore.getState();
 
   return (
-    <Animated.View
-      style={[
-        styles.layer,
-        {
-          width,
-          height,
-          // xoay quanh tâm màn hình: đặt khung ngang vào giữa rồi xoay 90°
-          left: (height - width) / 2,
-          top: (width - height) / 2,
-        },
-        fade,
-      ]}
-    >
+    <Animated.View entering={FadeIn.duration(motion.normal)} style={[styles.layer, { width, height }]}>
       <View style={styles.video}>
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -106,6 +107,40 @@ export function FullscreenLayer(props: FullscreenLayerProps) {
           <Animated.View entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(motion.normal)} style={StyleSheet.absoluteFill} pointerEvents="box-none">
             <View style={styles.dim} pointerEvents="none" />
 
+            {/* ---- trên ---- */}
+            <View style={[styles.top, { paddingLeft: insets.left + spacing.sm, paddingRight: spacing.sm, paddingTop: Math.max(insets.top, spacing.md) }]} pointerEvents="box-none">
+              <View style={styles.topRow} pointerEvents="box-none">
+                <IconButton icon="chevron-back" label="Thoát toàn màn hình" onPress={props.onExit} />
+                <Text variant="headline" overlay numberOfLines={1} style={styles.caption}>
+                  {video.caption || video.hashtags.map((t) => `#${t}`).join(' ')}
+                </Text>
+                <IconButton icon="ellipsis-horizontal" label="Tùy chọn" onPress={scheduleHide} />
+              </View>
+              {author && (
+                <GlassView rounded="pill" style={styles.authorChip}>
+                  <Avatar uri={author.avatar} size={sizes.avatarSm} />
+                  <Text variant="bodyStrong" overlay numberOfLines={1}>
+                    {author.displayName}
+                  </Text>
+                  {!following && author.id !== meId && (
+                    <Pressable
+                      onPress={touch(() => {
+                        haptic.success();
+                        toggleFollow(author.id);
+                      })}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Theo dõi ${author.displayName}`}
+                      hitSlop={spacing.sm}
+                      style={styles.follow}
+                    >
+                      <Ionicons name="add" size={sizes.iconSm} color={colors.text} />
+                    </Pressable>
+                  )}
+                </GlassView>
+              )}
+            </View>
+
+            {/* ---- giữa ---- */}
             <View style={styles.center} pointerEvents="box-none">
               <Pressable
                 onPress={() => {
@@ -122,39 +157,55 @@ export function FullscreenLayer(props: FullscreenLayerProps) {
               </Pressable>
             </View>
 
-            <View style={[styles.abs, { top: insets.top + spacing.md, left: insets.left + spacing.md }]}>
-              <IconButton icon="chevron-back" label="Thoát toàn màn hình" glass onPress={props.onExit} />
-            </View>
-
-            {!commentsOpen && (
-              <View style={[styles.abs, { bottom: insets.bottom + spacing.xxl, right: insets.right + spacing.lg }]}>
-                <Pressable
-                  onPress={props.onToggleComments}
-                  accessibilityRole="button"
-                  accessibilityLabel="Mở bình luận"
-                  style={({ pressed }) => pressed && styles.pressed}
-                >
-                  <GlassView rounded="pill" style={styles.pill}>
-                    <Ionicons name="chatbubble-ellipses" size={sizes.iconSm} color={colors.text} />
-                    <Text variant="caption" style={styles.bold}>
-                      {formatCount(props.commentCount)}
-                    </Text>
-                  </GlassView>
-                </Pressable>
-              </View>
-            )}
-
+            {/* ---- dưới: thời gian + thanh tua + hàng hành động ---- */}
             <ProgressScrubber
               current={props.current}
               duration={props.duration}
-              width={width - (commentsOpen ? commentsWidth : 0)}
-              bottom={insets.bottom + spacing.md}
+              width={videoW}
+              bottom={Math.max(insets.bottom, spacing.sm) + sizes.hitSlop + spacing.xs}
               paused
-              axis="y"
               onScrubStart={onScrubStart}
               onSeek={props.onSeek}
               onScrubEnd={onScrubEnd}
             />
+            <View style={[styles.bottomRow, { bottom: Math.max(insets.bottom, spacing.sm), paddingLeft: insets.left + spacing.md, paddingRight: spacing.md }]}>
+              <Action
+                icon={liked ? 'heart' : 'heart-outline'}
+                color={liked ? colors.like : colors.text}
+                count={likeCount(video, liked)}
+                label={liked ? 'Bỏ thích' : 'Thích'}
+                onPress={touch(() => {
+                  haptic.press();
+                  toggleLike(video.id);
+                })}
+              />
+              <Action icon="chatbubble-ellipses" count={video.comments} label="Bình luận" onPress={touch(props.onToggleComments)} />
+              <Action
+                icon={saved ? 'bookmark' : 'bookmark-outline'}
+                color={saved ? colors.warning : colors.text}
+                count={saveCount(video, saved)}
+                label={saved ? 'Bỏ lưu' : 'Lưu'}
+                onPress={touch(() => {
+                  haptic.press();
+                  toggleSave(video.id);
+                })}
+              />
+              <View style={styles.flex} />
+              <Pressable
+                onPress={touch(() => {
+                  haptic.select();
+                  const i = SPEEDS.indexOf(props.speed as (typeof SPEEDS)[number]);
+                  props.onSpeed(SPEEDS[(i + 1) % SPEEDS.length]);
+                })}
+                accessibilityRole="button"
+                accessibilityLabel={`Tốc độ phát ${props.speed}x`}
+                style={styles.speed}
+              >
+                <Text variant="headline" overlay>
+                  {props.speed}x
+                </Text>
+              </Pressable>
+            </View>
           </Animated.View>
         )}
       </View>
@@ -163,24 +214,41 @@ export function FullscreenLayer(props: FullscreenLayerProps) {
         <Animated.View
           entering={FadeIn.duration(motion.normal)}
           exiting={FadeOut.duration(motion.fast)}
-          style={[styles.comments, { width: commentsWidth, paddingRight: insets.right, paddingTop: insets.top }]}
+          style={[styles.comments, { width: commentsWidth, paddingRight: insets.right }]}
         >
-          <CommentsPanel videoId={props.videoId} height={0} variant="side" onClose={props.onToggleComments} onCompose={props.onCompose} />
+          <CommentsPanel videoId={video.id} height={0} variant="side" onClose={props.onToggleComments} />
         </Animated.View>
       )}
     </Animated.View>
   );
 }
 
+function Action({ icon, color = colors.text, count, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; color?: string; count: number; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+      <Ionicons name={icon} size={sizes.icon} color={color} />
+      <Text variant="bodyStrong" overlay>
+        {formatCount(count)}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  layer: { position: 'absolute', flexDirection: 'row', transform: [{ rotate: '90deg' }] },
+  layer: { position: 'absolute', top: 0, left: 0, flexDirection: 'row' },
+  flex: { flex: 1 },
   video: { flex: 1 },
   dim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, gap: spacing.sm },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  caption: { flex: 1 },
+  authorChip: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'flex-start', paddingLeft: spacing.xs, paddingRight: spacing.xs, paddingVertical: spacing.xs, marginLeft: sizes.hitSlop },
+  follow: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.like, alignItems: 'center', justifyContent: 'center', marginLeft: spacing.xs },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  abs: { position: 'absolute' },
   playBtn: { width: sizes.hitSlop + spacing.xl, height: sizes.hitSlop + spacing.xl, alignItems: 'center', justifyContent: 'center' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  bottomRow: { position: 'absolute', left: 0, right: 0, height: sizes.hitSlop, flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
+  action: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: sizes.hitSlop },
+  speed: { minWidth: sizes.hitSlop, minHeight: sizes.hitSlop, alignItems: 'center', justifyContent: 'center' },
   comments: { backgroundColor: colors.surface, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
   pressed: { opacity: 0.7 },
-  bold: { fontWeight: '600' },
 });
