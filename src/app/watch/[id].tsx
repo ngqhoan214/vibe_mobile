@@ -3,7 +3,7 @@ import { useEvent, useEventListener } from 'expo';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommentsPanel } from '@/components/comments/CommentsPanel';
@@ -36,6 +36,9 @@ export default function WatchScreen() {
 
 function Watch({ videoId, source, comments, start }: { videoId: string; source: string | number; comments: number; start: number }) {
   const insets = useSafeAreaInsets();
+  const { width: screenW } = useWindowDimensions();
+  /** cột bình luận: ~38% bề ngang, tối thiểu 320pt để đọc/viết thoải mái */
+  const commentsW = Math.min(screenW * 0.5, Math.max(320, screenW * 0.38)) + insets.right;
   const [paused, setPaused] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [videoWidth, setVideoWidth] = useState(0);
@@ -141,7 +144,7 @@ function Watch({ videoId, source, comments, start }: { videoId: string; source: 
       </View>
 
       {showComments && (
-        <Animated.View entering={FadeIn.duration(motion.normal)} exiting={FadeOut.duration(motion.fast)} style={[styles.comments, { paddingRight: insets.right }]}>
+        <Animated.View entering={FadeIn.duration(motion.normal)} exiting={FadeOut.duration(motion.fast)} style={[styles.comments, { width: commentsW, paddingRight: insets.right }]}>
           <CommentsPanel videoId={videoId} height={0} variant="side" onClose={toggleComments} />
         </Animated.View>
       )}
@@ -151,9 +154,8 @@ function Watch({ videoId, source, comments, start }: { videoId: string; source: 
 
 const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row', backgroundColor: colors.bg },
-  // chia 3 : 1 khi mở bình luận
-  video: { flex: 3, backgroundColor: colors.bg, overflow: 'hidden' },
-  comments: { flex: 1, borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
+  video: { flex: 1, backgroundColor: colors.bg, overflow: 'hidden' },
+  comments: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   back: { position: 'absolute' },
   fitBtn: { position: 'absolute' },

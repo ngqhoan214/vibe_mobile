@@ -86,9 +86,22 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
    * Hình học khi mở bình luận (docs/design/01 mục A4):
    * video cắt CROP trên + CROP dưới, phần giữa phóng vừa vùng trống phía trên bảng bình luận.
    */
+  /** tỉ lệ rộng/cao của video đang mở bình luận (> 1 = video ngang) */
+  const commentAspect = useMemo(() => {
+    const v = commentsFor ? videos.find((x) => x.id === commentsFor) : undefined;
+    return v?.width && v.height ? v.width / v.height : 0;
+  }, [commentsFor, videos]);
+
   const geometry = useMemo(() => {
-    const panelHeight = Math.round(height * PANEL_RATIO);
     const top = insets.top + spacing.xs;
+    /*
+     * Video NGANG chỉ cần một dải thấp (rộng màn hình ÷ tỉ lệ) → bảng bình luận chiếm hết phần còn lại,
+     * to hơn hẳn so với 62% của video dọc (docs/design/03 mục C).
+     */
+    const landscapeH = commentAspect > 1.05 ? width / commentAspect : 0;
+    const panelHeight = landscapeH
+      ? Math.max(Math.round(height * PANEL_RATIO), Math.round(height - top - landscapeH - spacing.sm))
+      : Math.round(height * PANEL_RATIO);
     const avail = Math.max(1, height - panelHeight - top - spacing.sm);
     const visible = height * (1 - 2 * CROP); // chiều cao phần video còn lại sau khi cắt
     const scale = height ? Math.min(1, avail / visible) : 1;
@@ -102,7 +115,7 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
       clipBottom: height - top - avail,
       clipSide: Math.max(0, (width - shownW) / 2),
     };
-  }, [height, width, insets.top]);
+  }, [height, width, insets.top, commentAspect]);
 
   // mở/đóng bằng timing + easing (KHÔNG spring) → vào thẳng vị trí, không nảy lên xuống
   const openComments = useCallback(

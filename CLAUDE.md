@@ -50,7 +50,7 @@
 - Tính năng có thay đổi UX đáng kể: viết tài liệu thiết kế trong `docs/design/NN-ten.md` (vấn đề → nghiên cứu mẫu → hành vi → kiến trúc → tiêu chí chấp nhận) trước khi code.
 - Một mẫu cho mỗi việc: bình luận = `CommentsPanel` (video thu nhỏ, luồng 2 tầng, phản hồi hiện 5/lần), tìm kiếm = màn `/search` + `src/lib/search.ts`.
 - Cử chỉ trên video (không được xung đột): chạm 1 lần = dừng/phát (khi dừng hiện "đã xem / tổng") · chạm đúp = tim · giữ nửa phải = 2x · lướt dọc = đổi video · lướt trái = trang tác giả trượt vào theo tay · kéo thanh tiến trình = tua.
-- Video ngang: hiển thị `contain` (không cắt); xem ngang qua `/watch/[id]` (chỉ màn này xoay ngang), bình luận chia 3:1.
+- Video ngang: hiển thị `contain` (không cắt); xem ngang qua `/watch/[id]` (chỉ màn này xoay ngang), bình luận cột phải ~38% (tối thiểu 320pt).
 - Player dựng sẵn: KHÔNG gán `playbackRate` khi chưa được phép phát (trên iOS gán rate = phát).
 
 ## 5. Quy trình làm việc
