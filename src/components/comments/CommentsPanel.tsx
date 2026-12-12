@@ -1,14 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, PanResponder, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { SharedValue, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { FlatList, Keyboard, KeyboardAvoidingView, PanResponder, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Animated, { SharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
+import { SHEET_TIMING } from '@/components/feed/FeedContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar, EmptyState, IconButton, Text } from '@/components/ui';
 import { formatCount, timeAgo } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { useAppStore } from '@/store/useAppStore';
-import { colors, motion, radius, sizes, spacing, typography } from '@/theme';
+import { colors, radius, sizes, spacing, typography } from '@/theme';
 import { Comment } from '@/types';
 
 const CLOSE_DRAG = 90;
@@ -68,27 +69,33 @@ export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPa
   const total = useAppStore((s) => s.videos.find((v) => v.id === videoId)?.comments ?? 0);
   const list = useMemo(() => all.filter((c) => c.videoId === videoId), [all, videoId]);
   const [text, setText] = useState('');
-  const drag = useSharedValue(0);
+  /** vị trí cuộn của danh sách — chỉ cho kéo đóng khi đang ở đầu danh sách */
+  const listOffset = useRef(0);
 
-  const pan = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+  /**
+   * Kéo xuống ở BẤT KỲ đâu trong khung (khi danh sách đang ở đầu) để đóng.
+   * Kéo điều khiển trực tiếp `progress` → video lớn dần theo ngón tay, không nảy.
+   */
+  const pan = useMemo(() => {
+    const isPullDown = (dy: number, dx: number) => dy > 8 && dy > Math.abs(dx) * 1.5 && listOffset.current <= 0;
+    const release = (dy: number, vy: number) => {
+      if (dy > CLOSE_DRAG || vy > 1.2) onClose();
+      else progress.value = withTiming(1, SHEET_TIMING);
+    };
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => isPullDown(g.dy, g.dx),
+      onMoveShouldSetPanResponder: (_, g) => isPullDown(g.dy, g.dx),
+      onPanResponderGrant: () => Keyboard.dismiss(),
       onPanResponderMove: (_, g) => {
-        drag.value = Math.max(0, g.dy);
+        progress.value = Math.min(1, Math.max(0, 1 - Math.max(0, g.dy) / height));
       },
-      onPanResponderRelease: (_, g) => {
-        if (g.dy > CLOSE_DRAG || g.vy > 1.2) {
-          drag.value = 0;
-          onClose();
-        } else {
-          drag.value = withSpring(0, motion.spring);
-        }
-      },
-    }),
-  ).current;
+      onPanResponderRelease: (_, g) => release(g.dy, g.vy),
+      onPanResponderTerminate: (_, g) => release(g.dy, g.vy),
+    });
+  }, [height, onClose, progress]);
 
   const anim = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - progress.value) * height + drag.value }],
+    transform: [{ translateY: (1 - progress.value) * height }],
   }));
 
   const send = () => {
@@ -105,9 +112,9 @@ export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPa
   };
 
   return (
-    <Animated.View style={[styles.panel, { height }, anim]}>
+    <Animated.View {...pan.panHandlers} style={[styles.panel, { height }, anim]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View {...pan.panHandlers} style={styles.head}>
+        <View style={styles.head}>
           <View style={styles.grabber} />
           <Text variant="headline">{formatCount(total)} bình luận</Text>
           <IconButton icon="close" label="Đóng bình luận" onPress={onClose} style={styles.close} />
@@ -119,6 +126,11 @@ export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPa
           renderItem={({ item }) => <CommentRow c={item} onOpenUser={openUser} />}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
+          onScroll={(e) => {
+            listOffset.current = e.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
+          bounces={false}
           contentInsetAdjustmentBehavior="never"
           automaticallyAdjustContentInsets={false}
           ListEmptyComponent={<EmptyState icon="chatbubble-outline" title="Chưa có bình luận" message="Hãy là người đầu tiên bình luận!" />}

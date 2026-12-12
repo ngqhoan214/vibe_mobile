@@ -27,6 +27,7 @@
 - Vùng chạm tối thiểu 44×44pt; tương phản chữ đạt WCAG AA; có `accessibilityLabel` cho nút icon.
 - Icon: `@expo/vector-icons` (Ionicons) — một bộ icon duy nhất.
 - Phản hồi khi nhấn icon hành động (tim, bình luận, lưu, chia sẻ...): **chỉ sáng lên** (quầng sáng `colors.pressGlow`/`colors.glow`), **không phóng to/nảy** — khung icon kích thước cố định để không vỡ bố cục.
+- Mở/đóng panel, sheet: dùng `withTiming` + ease-out (`SHEET_TIMING`), **không dùng spring** — vào thẳng vị trí, không nảy lên xuống. Panel đóng được bằng kéo xuống ở bất kỳ đâu và chạm vùng bên ngoài.
 - Cột hành động trên video nằm **sát mép phải** (lề phải `spacing.xs`), không đẩy vào giữa màn hình.
 - Trạng thái đầy đủ cho mỗi màn hình: loading (skeleton), rỗng (EmptyState), lỗi.
 

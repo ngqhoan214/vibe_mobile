@@ -89,6 +89,8 @@ export const motion = {
   normal: 250,
   slow: 400,
   spring: { damping: 14, stiffness: 180 },
+  /** chuyển cảnh panel/sheet: không nảy (không dùng spring) */
+  sheet: 280,
 } as const;
 
 export const blur = {

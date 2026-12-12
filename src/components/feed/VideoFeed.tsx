@@ -1,12 +1,12 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, FlatListProps, Keyboard, LayoutChangeEvent, StyleSheet, View } from 'react-native';
-import { useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { FlatList, FlatListProps, Keyboard, LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
+import { runOnJS, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommentsPanel } from '@/components/comments/CommentsPanel';
 import { useUIStore } from '@/store/useUIStore';
-import { colors, motion, spacing } from '@/theme';
+import { colors, spacing } from '@/theme';
 import { Video } from '@/types';
-import { FeedContext, FeedContextValue } from './FeedContext';
+import { FeedContext, FeedContextValue, SHEET_TIMING } from './FeedContext';
 import { VideoItem } from './VideoItem';
 
 export type VideoFeedProps = {
@@ -66,19 +66,20 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
     };
   }, [height, insets.top]);
 
+  // mở/đóng bằng timing + easing (KHÔNG spring) → vào thẳng vị trí, không nảy lên xuống
   const openComments = useCallback(
     (videoId: string) => {
       setCommentsFor(videoId);
-      progress.value = withSpring(1, motion.spring);
+      progress.value = withTiming(1, SHEET_TIMING);
     },
     [progress],
   );
 
   const closeComments = useCallback(() => {
     Keyboard.dismiss();
-    progress.value = withTiming(0, { duration: motion.normal });
-    // gỡ bảng sau khi animation kết thúc
-    setTimeout(() => setCommentsFor(null), motion.normal);
+    progress.value = withTiming(0, SHEET_TIMING, (done) => {
+      if (done) runOnJS(setCommentsFor)(null);
+    });
   }, [progress]);
 
   const ctx = useMemo<FeedContextValue>(
@@ -130,6 +131,15 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
           />
         )}
         {commentsFor && height > 0 && (
+          // chạm bất kỳ đâu ở vùng video phía trên (kể cả nền đen hai bên) → đóng bình luận
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Đóng bình luận"
+            onPress={closeComments}
+            style={[styles.topArea, { height: height - geometry.panelHeight }]}
+          />
+        )}
+        {commentsFor && height > 0 && (
           <CommentsPanel videoId={commentsFor} height={geometry.panelHeight} progress={progress} onClose={closeComments} />
         )}
       </View>
@@ -140,4 +150,5 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   emptyContainer: { flexGrow: 1, justifyContent: 'center' },
+  topArea: { position: 'absolute', top: 0, left: 0, right: 0 },
 });

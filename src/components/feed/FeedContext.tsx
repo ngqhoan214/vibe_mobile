@@ -1,5 +1,9 @@
 import { createContext, useContext } from 'react';
-import { SharedValue } from 'react-native-reanimated';
+import { Easing, SharedValue } from 'react-native-reanimated';
+import { motion } from '@/theme';
+
+/** Mở/đóng bảng bình luận: timing + easing, không nảy. */
+export const SHEET_TIMING = { duration: motion.sheet, easing: Easing.out(Easing.cubic) };
 
 export type CommentGeometry = { scale: number; translateY: number; panelHeight: number };
 
