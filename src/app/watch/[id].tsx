@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEvent, useEventListener } from 'expo';
 import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -155,6 +156,9 @@ function Watch({ videoId, source, comments, start }: { videoId: string; source: 
 
   return (
     <View style={styles.root}>
+      {/* ẩn thanh trạng thái bằng expo-status-bar — KHÔNG dùng option statusBarHidden của Stack
+          (cần UIViewControllerBasedStatusBarAppearance=YES, Expo Go không có → lỗi đỏ) */}
+      <StatusBar hidden animated />
       <Animated.View style={[styles.row, fadeStyle]}>
       <View style={styles.video} onLayout={(e) => setVideoWidth(e.nativeEvent.layout.width)}>
         <VideoView

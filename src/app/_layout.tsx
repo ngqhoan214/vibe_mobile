@@ -21,7 +21,7 @@ export default function RootLayout() {
         <Stack.Screen name="video/[id]" options={{ animation: 'fade' }} />
         <Stack.Screen name="user/[id]" />
         <Stack.Screen name="search" options={{ animation: 'fade' }} />
-        <Stack.Screen name="watch/[id]" options={{ animation: 'fade', orientation: 'landscape', statusBarHidden: true }} />
+        <Stack.Screen name="watch/[id]" options={{ animation: 'fade', orientation: 'landscape' }} />
       </Stack>
     </ThemeProvider>
   );
