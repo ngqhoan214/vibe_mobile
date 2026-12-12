@@ -1,0 +1,47 @@
+export type User = {
+  id: string;
+  username: string;
+  displayName: string;
+  avatar: string;
+  bio: string;
+  verified?: boolean;
+  followers: number;
+  following: number;
+  likes: number;
+};
+
+export type Video = {
+  id: string;
+  userId: string;
+  uri: string;
+  thumbnail: string;
+  caption: string;
+  hashtags: string[];
+  sound: string;
+  likes: number;
+  comments: number;
+  shares: number;
+  saves: number;
+  createdAt: string;
+};
+
+export type Comment = {
+  id: string;
+  videoId: string;
+  userId: string;
+  text: string;
+  likes: number;
+  createdAt: string;
+};
+
+export type NotificationKind = 'like' | 'comment' | 'follow' | 'mention';
+
+export type AppNotification = {
+  id: string;
+  kind: NotificationKind;
+  userId: string;
+  videoId?: string;
+  text?: string;
+  createdAt: string;
+  read: boolean;
+};

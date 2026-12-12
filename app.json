@@ -1,0 +1,62 @@
+{
+  "expo": {
+    "name": "Vibe",
+    "slug": "vibe",
+    "scheme": "vibe",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#07070B",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.vibe.shortvideo",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": [
+          "audio"
+        ]
+      }
+    },
+    "android": {
+      "package": "com.vibe.shortvideo",
+      "adaptiveIcon": {
+        "backgroundColor": "#07070B",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "experiments": {
+      "typedRoutes": true
+    },
+    "plugins": [
+      "expo-router",
+      "expo-video",
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Vibe cần truy cập thư viện để bạn chọn video đăng tải.",
+          "cameraPermission": "Vibe cần dùng camera để bạn quay video.",
+          "microphonePermission": "Vibe cần micro để ghi âm khi quay video."
+        }
+      ],
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#07070B"
+        }
+      ]
+    ]
+  }
+}

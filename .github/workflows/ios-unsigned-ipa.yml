@@ -1,0 +1,59 @@
+# Build file .ipa KHÔNG KÝ trên máy macOS miễn phí của GitHub.
+# Tải artifact "Vibe-unsigned-ipa" về rồi ký + cài bằng Sideloadly / AltStore (xem docs/INSTALL_IOS.md).
+name: iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Cài dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Sinh project iOS native (CNG)
+        run: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Cài CocoaPods
+        working-directory: ios
+        run: pod install
+
+      - name: Build Release (không ký)
+        working-directory: ios
+        run: |
+          xcodebuild -quiet \
+            -workspace Vibe.xcworkspace \
+            -scheme Vibe \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Đóng gói .ipa
+        run: |
+          APP=$(find ios/build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          cd dist && zip -qr Vibe-unsigned.ipa Payload && ls -lh Vibe-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vibe-unsigned-ipa
+          path: dist/Vibe-unsigned.ipa
+          retention-days: 14
