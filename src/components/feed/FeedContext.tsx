@@ -24,6 +24,14 @@ export type FeedContextValue = {
   closeComments: () => void;
   /** video đang phát đã hết (tự cuộn sang video kế) */
   onVideoEnded: () => void;
+  /**
+   * Trang nhà sáng tạo kéo theo tay (docs/design/03 mục A):
+   * creatorX: 0 = đóng, −width = mở hẳn. Cập nhật trực tiếp khi kéo → mượt 60/120 fps.
+   */
+  creatorX: SharedValue<number>;
+  creatorOpen: boolean;
+  /** thả tay / bấm: trượt nốt về trạng thái mở hoặc đóng */
+  settleCreator: (open: boolean) => void;
   /** 0 = bình thường, 1 = video thu nhỏ + bảng bình luận mở */
   progress: SharedValue<number>;
   geometry: CommentGeometry;

@@ -27,6 +27,17 @@ function generate(source: string | number): Promise<VideoThumbnail | null> {
   return job;
 }
 
+/**
+ * Thông tin khung hình video: ảnh bìa + tỉ lệ (rộng/cao).
+ * `landscape` = video quay ngang → hiển thị "contain" (không cắt), có nút Toàn màn hình.
+ */
+export function useVideoFrame(video: Video) {
+  const source = useVideoThumbnail(video);
+  const t = source as VideoThumbnail | null;
+  const aspect = t && typeof t.width === 'number' && t.height > 0 ? t.width / t.height : 9 / 16;
+  return { source, aspect, landscape: aspect > 1.05 };
+}
+
 /** Nguồn ảnh bìa cho video: dùng `thumbnail` nếu có, nếu không thì tạo từ khung hình video. */
 export function useVideoThumbnail(video: Video): ImageSource | VideoThumbnail | null {
   const [thumb, setThumb] = useState<VideoThumbnail | null>(null);

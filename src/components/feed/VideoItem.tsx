@@ -1,21 +1,22 @@
-﻿import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useEvent, useEventListener } from 'expo';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoPlayer, VideoView } from 'expo-video';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GestureResponderEvent, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { GlassView, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { claimPlayback, isPlaybackOwner, releasePlayback } from '@/lib/playback';
-import { useVideoThumbnail } from '@/lib/useVideoThumbnail';
+import { useVideoFrame } from '@/lib/useVideoThumbnail';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, gradients, motion, radius, sizes, spacing } from '@/theme';
 import { Video } from '@/types';
 import { ActionRail } from './ActionRail';
-import { SHEET_TIMING, useFeed } from './FeedContext';
+import { useFeed } from './FeedContext';
+import { ProgressScrubber } from './ProgressScrubber';
 import { Burst, HeartBurst } from './HeartBurst';
 
 export type VideoItemProps = {
@@ -35,7 +36,8 @@ const DOUBLE_TAP_MS = 280;
 const LONG_PRESS_MS = 300;
 /** lướt ngang: bắt đầu nhận cử chỉ / ngưỡng mở trang cá nhân (pt) */
 const SWIPE_START = 16;
-const SWIPE_OPEN = 70;
+/** kéo quá 25% bề rộng (hoặc vuốt nhanh) → mở hẳn trang nhà sáng tạo */
+const SWIPE_OPEN_RATIO = 0.25;
 
 type PlayerProps = {
   videoId: string;
@@ -45,11 +47,14 @@ type PlayerProps = {
   rate: number;
   /** true → không lặp, hết video báo onEnded (tự cuộn) */
   autoAdvance: boolean;
+  /** "contain" cho video ngang (không cắt), "cover" cho video dọc */
+  fit: 'cover' | 'contain';
   onEnded: () => void;
-  onProgress: (p: number) => void;
+  onTime: (current: number, duration: number) => void;
+  onPlayer: (p: VideoPlayer | null) => void;
 };
 
-function Player({ videoId, source, playing, rate, autoAdvance, onEnded, onProgress }: PlayerProps) {
+function Player({ videoId, source, playing, rate, autoAdvance, fit, onEnded, onTime, onPlayer }: PlayerProps) {
   const player = useVideoPlayer(source, (p) => {
     p.loop = !autoAdvance;
     p.muted = true; // player dựng sẵn (video kế bên) luôn câm cho tới khi được phép phát
@@ -59,22 +64,28 @@ function Player({ videoId, source, playing, rate, autoAdvance, onEnded, onProgre
   const currentTime = timeUpdate?.currentTime ?? 0;
   const playingRef = useRef(playing);
   playingRef.current = playing;
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
 
   useEffect(() => {
     if (playing) {
       claimPlayback(player); // dừng mọi video khác đang phát
       player.muted = false;
+      player.playbackRate = rateRef.current;
       player.play();
     } else {
       player.pause();
       player.muted = true;
     }
-  }, [playing, player]);
+  }, [playing, player, videoId]);
 
   // chốt chặn: player không được phép mà vẫn phát → dừng ngay
   useEventListener(player, 'playingChange', ({ isPlaying }) => {
     if (isPlaying && (!playingRef.current || !isPlaybackOwner(player))) {
-      if (__DEV__) console.warn(`[video] chặn phát ngoài màn hình: ${videoId}`);
+      if (__DEV__)
+        console.warn(
+          `[video] chặn phát ngoài màn hình: ${videoId} (được phép=${playingRef.current}, giữ quyền=${isPlaybackOwner(player)}, t=${player.currentTime.toFixed(1)}/${player.duration.toFixed(1)}, loop=${player.loop})`,
+        );
       player.pause();
       player.muted = true;
     }
@@ -86,8 +97,13 @@ function Player({ videoId, source, playing, rate, autoAdvance, onEnded, onProgre
     player.loop = !autoAdvance;
   }, [autoAdvance, player]);
 
+  /*
+   * NGUYÊN NHÂN GỐC lỗi "lẫn tiếng video khác" (log: chặn phát v2, t=0.0):
+   * trên iOS, gán playbackRate ≠ 0 tương đương lệnh PHÁT. Trước đây mọi player dựng sẵn
+   * đều gán playbackRate = 1 khi mount → tự phát. Chỉ đổi tốc độ khi player đang được phép phát.
+   */
   useEffect(() => {
-    player.playbackRate = rate;
+    if (playingRef.current) player.playbackRate = rate;
   }, [rate, player]);
 
   // chỉ video đang thực sự được phát (trên màn hình) mới được chuyển sang video kế
@@ -96,18 +112,46 @@ function Player({ videoId, source, playing, rate, autoAdvance, onEnded, onProgre
   });
 
   useEffect(() => {
-    if (player.duration > 0) onProgress(currentTime / player.duration);
-  }, [currentTime, player, onProgress]);
+    onTime(currentTime, player.duration);
+  }, [currentTime, player, onTime]);
 
-  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />;
+  // cho VideoItem điều khiển tua (seek)
+  useEffect(() => {
+    onPlayer(player);
+    return () => onPlayer(null);
+  }, [player, onPlayer]);
+
+  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit={fit} nativeControls={false} />;
 }
 
 function VideoItemBase({ video, height, active, near, bottomInset, focused }: VideoItemProps) {
-  const author = useAppStore((s) => s.users[video.userId]);
   const liked = useAppStore((s) => !!s.liked[video.id]);
   const [paused, setPaused] = useState(false);
-  const [playProgress, setProgress] = useState(0);
-  const { commentsFor, closeComments, progress, geometry, onVideoEnded } = useFeed();
+  const [time, setTime] = useState({ current: 0, duration: 0 });
+  const onTime = useCallback((current: number, duration: number) => setTime({ current, duration }), []);
+  const { commentsFor, closeComments, progress, geometry, onVideoEnded, creatorX, settleCreator } = useFeed();
+  const author = useAppStore((s) => s.users[video.userId]);
+
+  // ---- Tua bằng thanh tiến trình (docs/design/03 mục B) ----
+  const playerRef = useRef<VideoPlayer | null>(null);
+  const onPlayer = useCallback((p: VideoPlayer | null) => {
+    playerRef.current = p;
+  }, []);
+  const [scrubbing, setScrubbing] = useState(false);
+  const scrubbingRef = useRef(false);
+  const onScrubStart = useCallback(() => {
+    scrubbingRef.current = true;
+    setScrubbing(true);
+  }, []);
+  const onSeek = useCallback((t: number) => {
+    if (playerRef.current) playerRef.current.currentTime = t;
+  }, []);
+  const onScrubEnd = useCallback((t: number) => {
+    if (playerRef.current) playerRef.current.currentTime = t;
+    setTime((s) => ({ ...s, current: t }));
+    scrubbingRef.current = false;
+    setScrubbing(false);
+  }, []);
   const autoScroll = useAppStore((s) => s.autoScroll);
   const [bursts, setBursts] = useState<Burst[]>([]);
   /** đang giữ nửa phải → phát 2x (docs/design/02 mục C) */
@@ -124,31 +168,27 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
   }, [active]);
 
   /*
-   * Lướt ngang sang trái (kéo nội dung sang trái, trang cá nhân "đi vào" từ bên phải)
-   * → mở trang cá nhân nhà sáng tạo (docs/design/02 mục D).
-   * Chỉ bắt cử chỉ ngang rõ ràng → không ảnh hưởng cuộn dọc của feed.
+   * Lướt trái → trang nhà sáng tạo trượt vào THEO NGÓN TAY (docs/design/03 mục A).
+   * Trang đã dựng sẵn ở VideoFeed; ở đây chỉ cập nhật creatorX mỗi frame → mượt, không chờ điều hướng.
+   * Không bắt cử chỉ khi đang kéo thanh tua.
    */
-  const swipeX = useSharedValue(0);
-  const openAuthor = useCallback(() => router.push(`/user/${video.userId}`), [video.userId]);
   const swipe = useMemo(() => {
-    const isHorizontal = (dx: number, dy: number) => dx < -SWIPE_START && Math.abs(dx) > Math.abs(dy) * 2;
+    const W = geometry.width;
+    const isHorizontal = (dx: number, dy: number) => !scrubbingRef.current && dx < -SWIPE_START && Math.abs(dx) > Math.abs(dy) * 2;
     const end = (dx: number, vx: number) => {
-      if (dx < -SWIPE_OPEN || vx < -0.6) {
-        haptic.tap();
-        openAuthor();
-      }
-      swipeX.value = withTiming(0, SHEET_TIMING);
+      const open = dx < -W * SWIPE_OPEN_RATIO || vx < -0.5;
+      if (open) haptic.tap();
+      settleCreator(open);
     };
     return PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, g) => isHorizontal(g.dx, g.dy),
       onPanResponderMove: (_, g) => {
-        swipeX.value = Math.min(0, g.dx) * 0.35; // nhích theo tay để báo hiệu
+        creatorX.value = Math.max(-W, Math.min(0, g.dx));
       },
       onPanResponderRelease: (_, g) => end(g.dx, g.vx),
       onPanResponderTerminate: (_, g) => end(g.dx, g.vx),
     });
-  }, [openAuthor, swipeX]);
-  const swipeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: swipeX.value }] }));
+  }, [geometry.width, creatorX, settleCreator]);
 
   useEffect(() => () => {
     if (singleTimer.current) clearTimeout(singleTimer.current);
@@ -190,37 +230,50 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
    * - `clip`: khung nhìn (overflow hidden), co từ toàn màn hình về hình chữ nhật đã cắt.
    * - `media`: video thật, bù vị trí của clip để luôn ở toạ độ màn hình, rồi scale/translate.
    */
+  const { source: thumb, aspect, landscape } = useVideoFrame(video);
+
+  /*
+   * Video NGANG (docs/design/03 mục C): hiển thị "contain" — không cắt.
+   * Khi mở bình luận: không cắt 17% mà thu cả khung video vừa vùng trống phía trên.
+   */
+  const fit = landscape ? 'contain' : 'cover';
+  const shape = useMemo(() => {
+    if (!landscape) return { scale: geometry.scale, side: geometry.clipSide };
+    const avail = height - geometry.clipTop - geometry.clipBottom;
+    const videoH = geometry.width / aspect;
+    const scale = Math.min(1, avail / videoH);
+    return { scale, side: (geometry.width - geometry.width * scale) / 2 };
+  }, [landscape, aspect, geometry, height]);
+
   const clipStyle = useAnimatedStyle(() => {
     const p = active ? progress.value : 0;
     return {
       top: geometry.clipTop * p,
       bottom: geometry.clipBottom * p,
-      left: geometry.clipSide * p,
-      right: geometry.clipSide * p,
+      left: shape.side * p,
+      right: shape.side * p,
       borderRadius: radius.lg * p,
     };
-  }, [active, geometry]);
+  }, [active, geometry, shape]);
 
   const mediaStyle = useAnimatedStyle(() => {
     const p = active ? progress.value : 0;
     return {
       top: -geometry.clipTop * p,
-      left: -geometry.clipSide * p,
-      transform: [{ translateY: geometry.translateY * p }, { scale: 1 + (geometry.scale - 1) * p }],
+      left: -shape.side * p,
+      transform: [{ translateY: geometry.translateY * p }, { scale: 1 + (shape.scale - 1) * p }],
     };
-  }, [active, geometry]);
+  }, [active, geometry, shape]);
 
   const chromeStyle = useAnimatedStyle(() => ({ opacity: active ? 1 - progress.value : 1 }), [active]);
-  const thumb = useVideoThumbnail(video);
+  /** vị trí đáy khung video ngang (để đặt nút Toàn màn hình ngay dưới) */
+  const landscapeBottom = landscape ? height / 2 + geometry.width / aspect / 2 : 0;
 
   return (
-    <Animated.View
-      {...(commentsOpen ? {} : swipe.panHandlers)}
-      style={[styles.root, { height }, swipeStyle]}
-    >
+    <Animated.View {...(commentsOpen ? {} : swipe.panHandlers)} style={[styles.root, { height }]}>
       <Animated.View style={[styles.clip, clipStyle]}>
       <Animated.View style={[styles.media, { width: geometry.width, height }, mediaStyle]}>
-        {thumb && <Image source={thumb} style={StyleSheet.absoluteFill} contentFit="cover" />}
+        {thumb && <Image source={thumb} style={StyleSheet.absoluteFill} contentFit={fit} />}
         {near && (
           <Player
             videoId={video.id}
@@ -228,8 +281,10 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
             playing={playing}
             rate={boosting ? 2 : 1}
             autoAdvance={autoAdvance}
+            fit={fit}
             onEnded={onVideoEnded}
-            onProgress={setProgress}
+            onTime={onTime}
+            onPlayer={onPlayer}
           />
         )}
 
@@ -270,12 +325,33 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
         </Animated.View>
       )}
 
+      {landscape && !commentsOpen && !boosting && !scrubbing && (
+        <Animated.View style={[styles.fullWrap, { top: landscapeBottom + spacing.md }, chromeStyle]} pointerEvents="box-none">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Xem toàn màn hình ngang"
+            onPress={() => {
+              haptic.tap();
+              router.push({ pathname: '/watch/[id]', params: { id: video.id, t: String(time.current) } });
+            }}
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            <GlassView rounded="pill" style={styles.fullBtn}>
+              <Ionicons name="expand" size={sizes.iconSm - 2} color={colors.text} />
+              <Text variant="caption" style={styles.bold}>
+                Toàn màn hình
+              </Text>
+            </GlassView>
+          </Pressable>
+        </Animated.View>
+      )}
+
       <Animated.View
-        style={[styles.overlay, { paddingBottom: bottomInset + spacing.md }, chromeStyle, boosting && styles.hidden]}
-        pointerEvents={commentsOpen || boosting ? 'none' : 'box-none'}
+        style={[styles.overlay, { paddingBottom: bottomInset + spacing.xxl }, chromeStyle, (boosting || scrubbing) && styles.hidden]}
+        pointerEvents={commentsOpen || boosting || scrubbing ? 'none' : 'box-none'}
       >
         <View style={styles.meta} pointerEvents="box-none">
-          <Pressable onPress={() => router.push(`/user/${author.id}`)} accessibilityRole="link" style={styles.authorRow}>
+          <Pressable onPress={() => settleCreator(true)} accessibilityRole="link" style={styles.authorRow}>
             <Text variant="headline" overlay>
               @{author.username}
             </Text>
@@ -301,9 +377,20 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
         <ActionRail video={video} />
       </Animated.View>
 
-      <Animated.View style={[styles.progressTrack, { bottom: bottomInset }, chromeStyle]} pointerEvents="none">
-        <View style={[styles.progressFill, { width: `${Math.min(100, playProgress * 100)}%` }]} />
-      </Animated.View>
+      {active && !commentsOpen && (
+        <Animated.View style={[StyleSheet.absoluteFill, chromeStyle]} pointerEvents="box-none">
+          <ProgressScrubber
+            current={time.current}
+            duration={time.duration}
+            width={geometry.width}
+            bottom={bottomInset}
+            paused={paused && !boosting}
+            onScrubStart={onScrubStart}
+            onSeek={onSeek}
+            onScrubEnd={onScrubEnd}
+          />
+        </Animated.View>
+      )}
     </Animated.View>
   );
 }
@@ -314,6 +401,10 @@ const styles = StyleSheet.create({
   root: { width: '100%', backgroundColor: colors.bg, overflow: 'hidden' },
   clip: { position: 'absolute', overflow: 'hidden', backgroundColor: colors.bg },
   hidden: { opacity: 0 },
+  pressed: { opacity: 0.7 },
+  bold: { fontWeight: '600' },
+  fullWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  fullBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   boostWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   boost: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   media: { position: 'absolute', backgroundColor: colors.bg },

@@ -1,11 +1,12 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, FlatListProps, Keyboard, LayoutChangeEvent, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { runOnJS, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommentsPanel } from '@/components/comments/CommentsPanel';
 import { useUIStore } from '@/store/useUIStore';
 import { colors, spacing } from '@/theme';
 import { Video } from '@/types';
+import { CreatorPanel } from './CreatorPanel';
 import { FeedContext, FeedContextValue, SHEET_TIMING } from './FeedContext';
 import { VideoItem } from './VideoItem';
 
@@ -44,10 +45,32 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
     onActiveChange?.(videos[activeIndex]);
   }, [activeIndex, videos, onActiveChange]);
 
-  // tab bar ẩn khi đang xem bình luận ở màn hình đang focus
+  // ---- Trang nhà sáng tạo kéo theo tay (docs/design/03 mục A) ----
+  const creatorX = useSharedValue(0);
+  const [creatorOpen, setCreatorOpen] = useState(false);
+  const settleCreator = useCallback(
+    (open: boolean) => {
+      setCreatorOpen(open);
+      creatorX.value = withTiming(open ? -width : 0, SHEET_TIMING);
+    },
+    [creatorX, width],
+  );
+  // tác giả của video đang xem — trang được dựng sẵn để kéo ra là có ngay
+  const creatorId = videos[activeIndex]?.userId;
+  const feedShift = useAnimatedStyle(() => ({ transform: [{ translateX: creatorX.value * 0.3 }] }));
+
+  // tab bar ẩn khi đang xem bình luận / trang nhà sáng tạo
   useEffect(() => {
-    setImmersive(focused && commentsFor !== null);
-  }, [focused, commentsFor, setImmersive]);
+    setImmersive(focused && (commentsFor !== null || creatorOpen));
+  }, [focused, commentsFor, creatorOpen, setImmersive]);
+
+  // rời màn hình → đóng trang nhà sáng tạo
+  useEffect(() => {
+    if (!focused && creatorOpen) {
+      setCreatorOpen(false);
+      creatorX.value = 0;
+    }
+  }, [focused, creatorOpen, creatorX]);
 
   // rời màn hình → đóng bình luận
   useEffect(() => {
@@ -108,8 +131,8 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
   }, [videos.length]);
 
   const ctx = useMemo<FeedContextValue>(
-    () => ({ commentsFor, openComments, closeComments, onVideoEnded, progress, geometry }),
-    [commentsFor, openComments, closeComments, onVideoEnded, progress, geometry],
+    () => ({ commentsFor, openComments, closeComments, onVideoEnded, progress, geometry, creatorX, creatorOpen, settleCreator }),
+    [commentsFor, openComments, closeComments, onVideoEnded, progress, geometry, creatorX, creatorOpen, settleCreator],
   );
 
   const renderItem = useCallback(
@@ -120,16 +143,18 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
         active={index === activeIndex}
         near={Math.abs(index - activeIndex) <= 1}
         bottomInset={bottomInset}
-        focused={focused}
+        // đang xem trang nhà sáng tạo → video dừng
+        focused={focused && !creatorOpen}
       />
     ),
-    [height, activeIndex, bottomInset, focused],
+    [height, activeIndex, bottomInset, focused, creatorOpen],
   );
 
   return (
     <FeedContext.Provider value={ctx}>
       <View style={styles.root} onLayout={onLayout}>
         {height > 0 && (
+          <Animated.View style={[styles.flex, feedShift]}>
           <FlatList
             ref={listRef}
             data={videos}
@@ -161,6 +186,7 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
             ListEmptyComponent={ListEmptyComponent}
             contentContainerStyle={!videos.length && styles.emptyContainer}
           />
+          </Animated.View>
         )}
         {commentsFor && height > 0 && (
           // chạm bất kỳ đâu ở vùng video phía trên (kể cả nền đen hai bên) → đóng bình luận
@@ -174,13 +200,17 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
         {commentsFor && height > 0 && (
           <CommentsPanel videoId={commentsFor} height={geometry.panelHeight} progress={progress} onClose={closeComments} />
         )}
+        {creatorId && height > 0 && focused && (
+          <CreatorPanel userId={creatorId} width={width} creatorX={creatorX} onSettle={settleCreator} />
+        )}
       </View>
     </FeedContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: colors.bg, overflow: 'hidden' },
+  flex: { flex: 1 },
   emptyContainer: { flexGrow: 1, justifyContent: 'center' },
   topArea: { position: 'absolute', top: 0, left: 0, right: 0 },
 });

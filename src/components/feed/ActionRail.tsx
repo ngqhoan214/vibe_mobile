@@ -54,14 +54,14 @@ export function ActionRail({ video }: { video: Video }) {
   const saved = useAppStore((s) => !!s.saved[video.id]);
   const following = useAppStore((s) => !!s.following[video.userId]);
   const { toggleLike, toggleSave, toggleFollow } = useAppStore.getState();
-  const { openComments } = useFeed();
+  const { openComments, settleCreator } = useFeed();
 
   return (
     <View style={styles.rail}>
       <View style={styles.avatarWrap}>
         <Pressable
           accessibilityLabel={`Hồ sơ ${author.displayName}`}
-          onPress={() => router.push(`/user/${author.id}`)}
+          onPress={() => settleCreator(true)}
           style={({ pressed }) => pressed && styles.dim}
         >
           <Avatar uri={author.avatar} size={sizes.avatar + 4} ring />

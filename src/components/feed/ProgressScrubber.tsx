@@ -1,0 +1,114 @@
+import { useMemo, useRef, useState } from 'react';
+import { PanResponder, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { Text } from '@/components/ui';
+import { formatDuration } from '@/lib/format';
+import { haptic } from '@/lib/haptics';
+import { colors, motion, radius, spacing } from '@/theme';
+
+export type ProgressScrubberProps = {
+  current: number;
+  duration: number;
+  width: number;
+  /** khoảng cách từ đáy màn hình tới thanh */
+  bottom: number;
+  /** đang tạm dừng → hiện "đã xem / tổng" phía trên thanh */
+  paused: boolean;
+  onScrubStart: () => void;
+  onSeek: (time: number) => void;
+  onScrubEnd: (time: number) => void;
+};
+
+/** vùng chạm cao hơn thanh để dễ kéo */
+const HIT = 28;
+
+/**
+ * Thanh tiến trình dưới video (docs/design/03):
+ * - Kéo sang trái = tua lùi, kéo sang phải = tua tới (tương đối theo quãng kéo, cả bề rộng = cả video).
+ * - Khi kéo: thanh dày lên + hiện "hiện tại / tổng" lớn ở giữa.
+ * - Khi tạm dừng: hiện "đã xem / tổng" nhỏ ngay trên thanh.
+ */
+export function ProgressScrubber({ current, duration, width, bottom, paused, onScrubStart, onSeek, onScrubEnd }: ProgressScrubberProps) {
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const startTime = useRef(0);
+  const live = useRef({ current, duration });
+  live.current = { current, duration };
+
+  const pan = useMemo(() => {
+    const timeFor = (dx: number) => {
+      const d = live.current.duration;
+      return Math.min(d, Math.max(0, startTime.current + (dx / Math.max(1, width)) * d));
+    };
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => live.current.duration > 0,
+      onMoveShouldSetPanResponder: () => live.current.duration > 0,
+      onPanResponderTerminationRequest: () => false, // không nhường cho cuộn feed / lướt ngang
+      onPanResponderGrant: () => {
+        startTime.current = live.current.current;
+        setScrubTime(live.current.current);
+        haptic.select();
+        onScrubStart();
+      },
+      onPanResponderMove: (_, g) => {
+        const t = timeFor(g.dx);
+        setScrubTime(t);
+        onSeek(t);
+      },
+      onPanResponderRelease: (_, g) => {
+        const t = timeFor(g.dx);
+        setScrubTime(null);
+        onScrubEnd(t);
+      },
+      onPanResponderTerminate: (_, g) => {
+        const t = timeFor(g.dx);
+        setScrubTime(null);
+        onScrubEnd(t);
+      },
+    });
+  }, [width, onScrubStart, onSeek, onScrubEnd]);
+
+  const shown = scrubTime ?? current;
+  const ratio = duration > 0 ? Math.min(1, shown / duration) : 0;
+  const scrubbing = scrubTime !== null;
+
+  return (
+    <>
+      {scrubbing && (
+        <Animated.View entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(motion.fast)} style={[styles.bigWrap, { bottom: bottom + HIT + spacing.lg }]} pointerEvents="none">
+          <Text variant="display" overlay>
+            {formatDuration(shown)}
+            <Text variant="title" tone="secondary" overlay>
+              {'  /  '}
+              {formatDuration(duration)}
+            </Text>
+          </Text>
+        </Animated.View>
+      )}
+
+      {paused && !scrubbing && duration > 0 && (
+        <Animated.View entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(motion.fast)} style={[styles.smallWrap, { bottom: bottom + spacing.sm }]} pointerEvents="none">
+          <Text variant="micro" overlay>
+            {formatDuration(shown)} / {formatDuration(duration)}
+          </Text>
+        </Animated.View>
+      )}
+
+      <View {...pan.panHandlers} style={[styles.hit, { bottom: bottom - HIT / 2 }]} accessibilityRole="adjustable" accessibilityLabel="Thanh tua video">
+        <View style={[styles.track, (scrubbing || paused) && styles.trackThick]}>
+          <View style={[styles.fill, { width: `${ratio * 100}%` }]} />
+          {(scrubbing || paused) && <View style={[styles.knob, { left: `${ratio * 100}%` }]} />}
+        </View>
+      </View>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  hit: { position: 'absolute', left: 0, right: 0, height: HIT, justifyContent: 'center' },
+  track: { height: 2, backgroundColor: colors.border },
+  trackThick: { height: 4, backgroundColor: colors.borderStrong },
+  fill: { height: '100%', backgroundColor: colors.text },
+  knob: { position: 'absolute', top: -4, width: 12, height: 12, marginLeft: -6, borderRadius: radius.pill, backgroundColor: colors.text },
+  smallWrap: { position: 'absolute', left: spacing.lg },
+  bigWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+});

@@ -8,16 +8,18 @@ import { Text } from './Text';
 export type HeaderProps = {
   title?: string;
   back?: boolean;
+  /** thay nút bên trái (ví dụ nút ← tuỳ biến) */
+  left?: ReactNode;
   right?: ReactNode;
   large?: boolean;
 };
 
 /** Header thống nhất cho mọi màn hình không phải feed. */
-export function Header({ title, back, right, large }: HeaderProps) {
+export function Header({ title, back, left, right, large }: HeaderProps) {
   return (
     <View style={styles.row}>
       <View style={styles.side}>
-        {back && <IconButton icon="chevron-back" label="Quay lại" onPress={() => router.back()} />}
+        {left ?? (back && <IconButton icon="chevron-back" label="Quay lại" onPress={() => router.back()} />)}
       </View>
       <Text variant={large ? 'display' : 'headline'} numberOfLines={1} style={[styles.title, large && styles.large]}>
         {title}

@@ -5,4 +5,6 @@ export const LOCAL_VIDEOS: LocalVideo[] = [
   { file: 'video-01.mp4', source: require('../../assets/videos/video-01.mp4') },
   { file: 'video-02.mp4', source: require('../../assets/videos/video-02.mp4') },
   { file: 'video-03.mp4', source: require('../../assets/videos/video-03.mp4') },
+  { file: 'video-04.mp4', source: require('../../assets/videos/video-04.mp4') },
+  { file: 'video-05.mp4', source: require('../../assets/videos/video-05.mp4') },
 ];

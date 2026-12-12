@@ -1,4 +1,4 @@
-﻿import { create } from 'zustand';
+import { create } from 'zustand';
 import * as mock from '@/data/mock';
 import { Comment, User, Video } from '@/types';
 

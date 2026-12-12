@@ -147,12 +147,15 @@ function Thread({
 export type CommentsPanelProps = {
   videoId: string;
   height: number;
-  progress: SharedValue<number>;
+  progress?: SharedValue<number>;
   onClose: () => void;
+  /** "sheet" = bảng trượt từ dưới (dọc) · "side" = cột bên phải khi xem ngang (docs/design/03 mục C) */
+  variant?: 'sheet' | 'side';
 };
 
 /** Bảng bình luận dưới video đã thu nhỏ. Đóng: ✕, kéo xuống bất kỳ đâu, hoặc chạm vùng video. */
-export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPanelProps) {
+export function CommentsPanel({ videoId, height, progress, onClose, variant = 'sheet' }: CommentsPanelProps) {
+  const side = variant === 'side';
   const insets = useSafeAreaInsets();
   const all = useAppStore((s) => s.comments);
   const users = useAppStore((s) => s.users);
@@ -177,21 +180,21 @@ export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPa
     const isPullDown = (dy: number, dx: number) => dy > 8 && dy > Math.abs(dx) * 1.5 && listOffset.current <= 0;
     const release = (dy: number, vy: number) => {
       if (dy > CLOSE_DRAG || vy > 1.2) onClose();
-      else progress.value = withTiming(1, SHEET_TIMING);
+      else if (progress) progress.value = withTiming(1, SHEET_TIMING);
     };
     return PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, g) => isPullDown(g.dy, g.dx),
       onMoveShouldSetPanResponder: (_, g) => isPullDown(g.dy, g.dx),
       onPanResponderGrant: () => Keyboard.dismiss(),
       onPanResponderMove: (_, g) => {
-        progress.value = Math.min(1, Math.max(0, 1 - Math.max(0, g.dy) / height));
+        if (progress) progress.value = Math.min(1, Math.max(0, 1 - Math.max(0, g.dy) / height));
       },
       onPanResponderRelease: (_, g) => release(g.dy, g.vy),
       onPanResponderTerminate: (_, g) => release(g.dy, g.vy),
     });
   }, [height, onClose, progress]);
 
-  const anim = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.value) * height }] }));
+  const anim = useAnimatedStyle(() => ({ transform: [{ translateY: progress ? (1 - progress.value) * height : 0 }] }));
 
   const startReply = (c: Comment) => {
     haptic.tap();
@@ -220,15 +223,15 @@ export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPa
   };
 
   const openUser = (id: string) => {
-    onClose();
+    if (!side) onClose();
     router.push(`/user/${id}`);
   };
 
   return (
-    <Animated.View {...pan.panHandlers} style={[styles.panel, { height }, anim]}>
+    <Animated.View {...(side ? {} : pan.panHandlers)} style={side ? styles.side : [styles.panel, { height }, anim]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.head}>
-          <View style={styles.grabber} />
+          {!side && <View style={styles.grabber} />}
           <Text variant="headline">{formatCount(total)} bình luận</Text>
           <IconButton icon="close" label="Đóng bình luận" onPress={onClose} style={styles.close} />
         </View>
@@ -270,7 +273,7 @@ export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPa
           </View>
         )}
 
-        <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+        <View style={[styles.inputBar, { paddingBottom: side ? spacing.md : Math.max(insets.bottom, spacing.md) }]}>
           <Avatar uri={me.avatar} size={sizes.avatarSm} />
           <TextInput
             ref={inputRef}
@@ -307,6 +310,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.xl,
     overflow: 'hidden',
   },
+  side: { flex: 1, backgroundColor: colors.surface },
   head: {
     alignItems: 'center',
     justifyContent: 'center',
