@@ -30,7 +30,10 @@ const CROP = 0.17;
 export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, ListEmptyComponent, onActiveChange }: VideoFeedProps) {
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
-  const { width } = useWindowDimensions();
+  const { width: windowW } = useWindowDimensions();
+  /** bề ngang theo bố cục dọc thật — không đổi khi màn /watch xoay ngang cả cửa sổ */
+  const [layoutW, setLayoutW] = useState(0);
+  const width = layoutW || windowW;
   const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [commentsFor, setCommentsFor] = useState<string | null>(null);
   const progress = useSharedValue(0);
@@ -88,6 +91,7 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
     const { width: w, height: h } = e.nativeEvent.layout;
     if (w > h) return;
     setHeight(Math.round(h));
+    setLayoutW(Math.round(w));
   };
 
   /**

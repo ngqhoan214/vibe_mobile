@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommentsPanel } from '@/components/comments/CommentsPanel';
 import { ProgressScrubber } from '@/components/feed/ProgressScrubber';
@@ -15,6 +15,9 @@ import { claimPlayback, isPlaybackOwner, releasePlayback } from '@/lib/playback'
 import { useAppStore } from '@/store/useAppStore';
 import { useUIStore } from '@/store/useUIStore';
 import { colors, motion, sizes, spacing } from '@/theme';
+
+/** điều khiển tự ẩn sau khoảng này khi đang phát */
+const CONTROLS_HIDE_MS = 3000;
 
 /**
  * Xem video NGANG toàn màn hình (xoay ngang điện thoại) — docs/design/03 mục C.
@@ -37,7 +40,7 @@ export default function WatchScreen() {
 
 function Watch({ videoId, source, comments, start }: { videoId: string; source: string | number; comments: number; start: number }) {
   const insets = useSafeAreaInsets();
-  const { width: screenW } = useWindowDimensions();
+  const { width: screenW, height: screenH } = useWindowDimensions();
   /** cột bình luận: ~38% bề ngang, tối thiểu 320pt để đọc/viết thoải mái */
   const commentsW = Math.min(screenW * 0.5, Math.max(320, screenW * 0.38)) + insets.right;
   const [paused, setPaused] = useState(false);
@@ -46,6 +49,47 @@ function Watch({ videoId, source, comments, start }: { videoId: string; source: 
   /** true = lấp đầy (tràn 2 mép, cắt nhẹ trên/dưới) · false = vừa khung (đủ hình, có viền) */
   const [fill, setFill] = useState(true);
   const scrubbing = useRef(false);
+
+  /*
+   * Xoay mượt (docs/design/03 mục C): nội dung chỉ hiện (mờ dần vào) khi cửa sổ ĐÃ xoay ngang
+   * và video đã có khung hình đầu → không thấy cảnh co giãn / nhấp nháy lúc xoay.
+   * Thoát: mờ dần ra rồi mới quay về.
+   */
+  const [firstFrame, setFirstFrame] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const visible = firstFrame && screenW > screenH && !leaving;
+  const fade = useSharedValue(0);
+  useEffect(() => {
+    fade.value = withTiming(visible ? 1 : 0, { duration: visible ? motion.normal : motion.fast });
+  }, [visible, fade]);
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.value }));
+  // dự phòng: nếu không nhận được sự kiện khung hình đầu thì vẫn hiện sau 1 giây
+  useEffect(() => {
+    const t = setTimeout(() => setFirstFrame(true), 1000);
+    return () => clearTimeout(t);
+  }, []);
+  const exit = () => {
+    if (leaving) return;
+    haptic.tap();
+    setLeaving(true);
+    setTimeout(() => router.back(), motion.fast);
+  };
+
+  /* Gọn gàng: mặc định chỉ có video. Chạm → hiện điều khiển; tự ẩn sau 3 giây khi đang phát. */
+  const [controls, setControls] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleHide = useCallback(() => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => !scrubbing.current && setControls(false), CONTROLS_HIDE_MS);
+  }, []);
+  useEffect(() => {
+    if (controls && !paused) scheduleHide();
+    else if (hideTimer.current) clearTimeout(hideTimer.current);
+  }, [controls, paused, scheduleHide]);
+  useEffect(() => () => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+  }, []);
+  const showControls = controls || paused;
 
   const player = useVideoPlayer(source, (p) => {
     p.loop = true;
@@ -96,11 +140,13 @@ function Watch({ videoId, source, comments, start }: { videoId: string; source: 
   }, [player]);
   const onScrubStart = useCallback(() => {
     scrubbing.current = true;
+    if (hideTimer.current) clearTimeout(hideTimer.current);
   }, []);
   const onScrubEnd = useCallback((time: number) => {
     player.currentTime = time;
     scrubbing.current = false;
-  }, [player]);
+    scheduleHide();
+  }, [player, scheduleHide]);
 
   const toggleComments = () => {
     haptic.tap();
@@ -109,60 +155,82 @@ function Watch({ videoId, source, comments, start }: { videoId: string; source: 
 
   return (
     <View style={styles.root}>
+      <Animated.View style={[styles.row, fadeStyle]}>
       <View style={styles.video} onLayout={(e) => setVideoWidth(e.nativeEvent.layout.width)}>
-        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit={fill && !showComments ? 'cover' : 'contain'} nativeControls={false} />
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit={fill && !showComments ? 'cover' : 'contain'}
+          nativeControls={false}
+          onFirstFrameRender={() => setFirstFrame(true)}
+        />
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={() => !scrubbing.current && setPaused((p) => !p)}
-          accessibilityLabel={paused ? 'Phát' : 'Tạm dừng'}
+          onPress={() => !scrubbing.current && setControls((v) => !v)}
+          accessibilityLabel={showControls ? 'Ẩn điều khiển' : 'Hiện điều khiển'}
         />
-        {paused && (
-          <Animated.View entering={FadeIn} exiting={FadeOut} style={styles.center} pointerEvents="none">
-            <Ionicons name="play" size={72} color={colors.textSecondary} />
+
+        {showControls && (
+          <Animated.View entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(motion.normal)} style={StyleSheet.absoluteFill} pointerEvents="box-none">
+            <View style={styles.dim} pointerEvents="none" />
+            <View style={styles.center} pointerEvents="box-none">
+              <Pressable
+                onPress={() => {
+                  haptic.tap();
+                  setPaused((v) => !v);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={paused ? 'Phát' : 'Tạm dừng'}
+                style={({ pressed }) => pressed && styles.pressed}
+              >
+                <GlassView rounded="pill" style={styles.playBtn}>
+                  <Ionicons name={paused ? 'play' : 'pause'} size={sizes.iconLg} color={colors.text} />
+                </GlassView>
+              </Pressable>
+            </View>
+
+            <View style={[styles.back, { top: Math.max(insets.top, spacing.md), left: insets.left + spacing.md }]}>
+              <IconButton icon="chevron-back" label="Thoát toàn màn hình" glass onPress={exit} />
+            </View>
+            {!showComments && (
+              <View style={[styles.fitBtn, { top: Math.max(insets.top, spacing.md), right: insets.right + spacing.md }]}>
+                <IconButton
+                  icon={fill ? 'contract' : 'expand'}
+                  label={fill ? 'Vừa khung' : 'Lấp đầy màn hình'}
+                  glass
+                  onPress={() => {
+                    haptic.select();
+                    setFill((v) => !v);
+                    scheduleHide();
+                  }}
+                />
+              </View>
+            )}
+            {!showComments && (
+              <View style={[styles.commentBtnWrap, { bottom: spacing.xxl + insets.bottom, right: insets.right + spacing.lg }]}>
+                <Pressable onPress={toggleComments} accessibilityRole="button" accessibilityLabel="Mở bình luận" style={({ pressed }) => pressed && styles.pressed}>
+                  <GlassView rounded="pill" style={styles.commentBtn}>
+                    <Ionicons name="chatbubble-ellipses" size={sizes.iconSm} color={colors.text} />
+                    <Text variant="caption" style={styles.bold}>
+                      {formatCount(comments)}
+                    </Text>
+                  </GlassView>
+                </Pressable>
+              </View>
+            )}
+            {videoWidth > 0 && (
+              <ProgressScrubber
+                current={current}
+                duration={player.duration}
+                width={videoWidth}
+                bottom={spacing.md + insets.bottom}
+                paused
+                onScrubStart={onScrubStart}
+                onSeek={onSeek}
+                onScrubEnd={onScrubEnd}
+              />
+            )}
           </Animated.View>
-        )}
-
-        <View style={[styles.back, { top: Math.max(insets.top, spacing.md), left: insets.left + spacing.md }]}>
-          <IconButton icon="chevron-back" label="Thoát toàn màn hình" glass onPress={() => router.back()} />
-        </View>
-        {!showComments && (
-          <View style={[styles.fitBtn, { top: Math.max(insets.top, spacing.md), right: insets.right + spacing.md }]}>
-            <IconButton
-              icon={fill ? 'contract' : 'expand'}
-              label={fill ? 'Vừa khung' : 'Lấp đầy màn hình'}
-              glass
-              onPress={() => {
-                haptic.select();
-                setFill((v) => !v);
-              }}
-            />
-          </View>
-        )}
-
-        {!showComments && (
-          <Animated.View entering={FadeIn.duration(motion.fast)} style={[styles.commentBtnWrap, { bottom: spacing.xxl + insets.bottom, right: insets.right + spacing.lg }]}>
-            <Pressable onPress={toggleComments} accessibilityRole="button" accessibilityLabel="Mở bình luận" style={({ pressed }) => pressed && styles.pressed}>
-              <GlassView rounded="pill" style={styles.commentBtn}>
-                <Ionicons name="chatbubble-ellipses" size={sizes.iconSm} color={colors.text} />
-                <Text variant="caption" style={styles.bold}>
-                  {formatCount(comments)}
-                </Text>
-              </GlassView>
-            </Pressable>
-          </Animated.View>
-        )}
-
-        {videoWidth > 0 && (
-          <ProgressScrubber
-            current={current}
-            duration={player.duration}
-            width={videoWidth}
-            bottom={spacing.md + insets.bottom}
-            paused={paused}
-            onScrubStart={onScrubStart}
-            onSeek={onSeek}
-            onScrubEnd={onScrubEnd}
-          />
         )}
       </View>
 
@@ -171,12 +239,16 @@ function Watch({ videoId, source, comments, start }: { videoId: string; source: 
           <CommentsPanel videoId={videoId} height={0} variant="side" onClose={toggleComments} />
         </Animated.View>
       )}
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, flexDirection: 'row', backgroundColor: colors.bg },
+  root: { flex: 1, backgroundColor: colors.bg },
+  row: { flex: 1, flexDirection: 'row' },
+  dim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  playBtn: { width: sizes.hitSlop + spacing.xl, height: sizes.hitSlop + spacing.xl, alignItems: 'center', justifyContent: 'center' },
   video: { flex: 1, backgroundColor: colors.bg, overflow: 'hidden' },
   comments: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border },
   center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
