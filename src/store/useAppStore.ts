@@ -22,7 +22,7 @@ type Actions = {
   toggleFollow: (userId: string) => void;
   addComment: (videoId: string, text: string, opts?: { parentId?: string; replyToUserId?: string }) => Comment;
   setAutoScroll: (v: boolean) => void;
-  publishVideo: (input: { uri: string; thumbnail?: string; caption: string }) => Video;
+  publishVideo: (input: { uri: string; thumbnail?: string; caption: string; width?: number; height?: number }) => Video;
   toggleCommentLike: (commentId: string) => void;
   addRecent: (q: string) => void;
   removeRecent: (q: string) => void;
@@ -81,11 +81,13 @@ export const useAppStore = create<State & Actions>((set, get) => ({
     return c;
   },
 
-  publishVideo: ({ uri, thumbnail, caption }) => {
+  publishVideo: ({ uri, thumbnail, caption, width, height }) => {
     const video: Video = {
       id: `v_${Date.now()}`,
       userId: get().meId,
       uri,
+      width,
+      height,
       thumbnail: thumbnail ?? '',
       caption: caption.replace(TAG_RE, '').trim(),
       hashtags: extractTags(caption),

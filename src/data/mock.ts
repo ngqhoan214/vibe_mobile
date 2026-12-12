@@ -45,6 +45,8 @@ export const videos: Video[] = LOCAL_VIDEOS.map((clip, i) => {
     id: `v${i + 1}`,
     userId: m.userId,
     uri: clip.source,
+    width: clip.width,
+    height: clip.height,
     caption: m.caption,
     hashtags: m.hashtags,
     sound: m.sound,

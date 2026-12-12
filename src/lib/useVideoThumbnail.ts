@@ -34,7 +34,13 @@ function generate(source: string | number): Promise<VideoThumbnail | null> {
 export function useVideoFrame(video: Video) {
   const source = useVideoThumbnail(video);
   const t = source as VideoThumbnail | null;
-  const aspect = t && typeof t.width === 'number' && t.height > 0 ? t.width / t.height : 9 / 16;
+  // ưu tiên kích thước đọc sẵn từ file (npm run videos); dự phòng: kích thước ảnh bìa
+  const aspect =
+    video.width && video.height
+      ? video.width / video.height
+      : t && typeof t.width === 'number' && t.height > 0
+        ? t.width / t.height
+        : 9 / 16;
   return { source, aspect, landscape: aspect > 1.05 };
 }
 

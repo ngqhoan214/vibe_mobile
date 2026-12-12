@@ -17,6 +17,9 @@ export type Video = {
   uri: string | number;
   /** ảnh bìa; để trống → tự tạo từ khung hình video (useVideoThumbnail) */
   thumbnail?: string;
+  /** kích thước hiển thị gốc (px) — để biết video ngang/dọc */
+  width?: number;
+  height?: number;
   caption: string;
   hashtags: string[];
   sound: string;

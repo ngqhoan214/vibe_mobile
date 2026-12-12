@@ -23,6 +23,8 @@ function Preview({ uri }: { uri: string }) {
 
 export default function CreateScreen() {
   const [uri, setUri] = useState<string | null>(null);
+  /** kích thước video đã chọn → tự nhận diện video ngang */
+  const [size, setSize] = useState<{ width?: number; height?: number }>({});
   const [caption, setCaption] = useState('');
   const [posting, setPosting] = useState(false);
 
@@ -36,6 +38,7 @@ export default function CreateScreen() {
     if (!res.canceled && res.assets[0]) {
       haptic.success();
       setUri(res.assets[0].uri);
+      setSize({ width: res.assets[0].width || undefined, height: res.assets[0].height || undefined });
     }
   };
 
@@ -43,7 +46,7 @@ export default function CreateScreen() {
     if (!uri) return;
     setPosting(true);
     // Giai đoạn 1: lưu cục bộ. Giai đoạn 2: upload lên storage qua src/services.
-    useAppStore.getState().publishVideo({ uri, caption });
+    useAppStore.getState().publishVideo({ uri, caption, ...size });
     haptic.success();
     setPosting(false);
     router.dismissTo('/profile');
