@@ -13,6 +13,7 @@ function generate(source: string | number): Promise<VideoThumbnail | null> {
   if (hit) return hit;
   const job = (async () => {
     const player = createVideoPlayer(source);
+    player.muted = true; // player chỉ để chụp ảnh bìa — không bao giờ phát tiếng
     try {
       const [thumb] = await player.generateThumbnailsAsync(THUMB_AT_SECONDS, { maxWidth: 540 });
       return thumb ?? null;

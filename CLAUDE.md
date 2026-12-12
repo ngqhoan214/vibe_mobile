@@ -43,6 +43,7 @@
   - `src/store/` – state toàn cục (zustand).
   - `src/types/` – kiểu dữ liệu dùng chung.
 - Video: `expo-video`. Danh sách feed: `FlatList` phân trang theo chiều cao màn hình, chỉ phát video đang hiển thị.
+- **Chỉ một video có tiếng tại một thời điểm**: mọi player phải qua `src/lib/playback.ts` (`claimPlayback` khi phát, câm + dừng khi không được phép). Player dựng sẵn/chụp ảnh bìa luôn `muted`. Video kế chỉ phát khi video hiện tại đã xem hết (tự cuộn) hoặc người dùng lướt.
 - Tên file component: PascalCase; hook: `useXxx`.
 - Trước khi báo hoàn thành: chạy `npx tsc --noEmit` và `npx expo-doctor` (nếu có mạng) phải sạch.
 

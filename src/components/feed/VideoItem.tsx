@@ -9,6 +9,7 @@ import { GestureResponderEvent, PanResponder, Pressable, StyleSheet, View } from
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { GlassView, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
+import { claimPlayback, isPlaybackOwner, releasePlayback } from '@/lib/playback';
 import { useVideoThumbnail } from '@/lib/useVideoThumbnail';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, gradients, motion, radius, sizes, spacing } from '@/theme';
@@ -37,6 +38,7 @@ const SWIPE_START = 16;
 const SWIPE_OPEN = 70;
 
 type PlayerProps = {
+  videoId: string;
   source: string | number;
   playing: boolean;
   /** 1 = bình thường, 2 = đang giữ để tua nhanh */
@@ -47,18 +49,38 @@ type PlayerProps = {
   onProgress: (p: number) => void;
 };
 
-function Player({ source, playing, rate, autoAdvance, onEnded, onProgress }: PlayerProps) {
+function Player({ videoId, source, playing, rate, autoAdvance, onEnded, onProgress }: PlayerProps) {
   const player = useVideoPlayer(source, (p) => {
     p.loop = !autoAdvance;
+    p.muted = true; // player dựng sẵn (video kế bên) luôn câm cho tới khi được phép phát
     p.timeUpdateEventInterval = 0.25;
   });
   const timeUpdate = useEvent(player, 'timeUpdate');
   const currentTime = timeUpdate?.currentTime ?? 0;
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
 
   useEffect(() => {
-    if (playing) player.play();
-    else player.pause();
+    if (playing) {
+      claimPlayback(player); // dừng mọi video khác đang phát
+      player.muted = false;
+      player.play();
+    } else {
+      player.pause();
+      player.muted = true;
+    }
   }, [playing, player]);
+
+  // chốt chặn: player không được phép mà vẫn phát → dừng ngay
+  useEventListener(player, 'playingChange', ({ isPlaying }) => {
+    if (isPlaying && (!playingRef.current || !isPlaybackOwner(player))) {
+      if (__DEV__) console.warn(`[video] chặn phát ngoài màn hình: ${videoId}`);
+      player.pause();
+      player.muted = true;
+    }
+  });
+
+  useEffect(() => () => releasePlayback(player), [player]);
 
   useEffect(() => {
     player.loop = !autoAdvance;
@@ -68,8 +90,9 @@ function Player({ source, playing, rate, autoAdvance, onEnded, onProgress }: Pla
     player.playbackRate = rate;
   }, [rate, player]);
 
+  // chỉ video đang thực sự được phát (trên màn hình) mới được chuyển sang video kế
   useEventListener(player, 'playToEnd', () => {
-    if (autoAdvance) onEnded();
+    if (autoAdvance && playingRef.current) onEnded();
   });
 
   useEffect(() => {
@@ -200,6 +223,7 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
         {thumb && <Image source={thumb} style={StyleSheet.absoluteFill} contentFit="cover" />}
         {near && (
           <Player
+            videoId={video.id}
             source={video.uri}
             playing={playing}
             rate={boosting ? 2 : 1}

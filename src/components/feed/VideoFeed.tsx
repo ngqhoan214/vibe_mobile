@@ -146,6 +146,11 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
             initialScrollIndex={videos.length ? Math.min(initialIndex, videos.length - 1) : undefined}
             getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
             onViewableItemsChanged={onViewable}
+            // chốt lại video đang hiển thị theo vị trí cuộn thực tế khi cuộn dừng hẳn
+            onMomentumScrollEnd={(e) => {
+              const i = Math.round(e.nativeEvent.contentOffset.y / height);
+              if (i >= 0 && i < videos.length) setActiveIndex(i);
+            }}
             viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
             windowSize={3}
             initialNumToRender={2}
