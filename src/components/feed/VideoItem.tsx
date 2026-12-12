@@ -12,6 +12,7 @@ import { haptic } from '@/lib/haptics';
 import { claimPlayback, isPlaybackOwner, releasePlayback } from '@/lib/playback';
 import { useVideoFrame } from '@/lib/useVideoThumbnail';
 import { useAppStore } from '@/store/useAppStore';
+import { useUIStore } from '@/store/useUIStore';
 import { colors, gradients, motion, radius, sizes, spacing } from '@/theme';
 import { Video } from '@/types';
 import { ActionRail } from './ActionRail';
@@ -157,6 +158,20 @@ function VideoItemBase({ video, height, active, near, bottomInset, focused }: Vi
     scrubbingRef.current = false;
     setScrubbing(false);
   }, []);
+
+  /*
+   * Thoát màn xem ngang → phát tiếp đúng giây đang xem ở đó (docs/design/03 mục C).
+   * Áp dụng khi video này đang hiển thị và màn hình feed được focus trở lại.
+   */
+  useEffect(() => {
+    if (!active || !focused) return;
+    const r = useUIStore.getState().resume;
+    if (!r || r.videoId !== video.id) return;
+    useUIStore.getState().setResume(null);
+    if (playerRef.current) playerRef.current.currentTime = r.time;
+    setTime((s) => ({ ...s, current: r.time }));
+    setPaused(false);
+  }, [active, focused, video.id]);
   const autoScroll = useAppStore((s) => s.autoScroll);
   const [bursts, setBursts] = useState<Burst[]>([]);
   /** đang giữ nửa phải → phát 2x (docs/design/02 mục C) */

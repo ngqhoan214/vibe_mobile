@@ -13,6 +13,7 @@ import { formatCount } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { claimPlayback, isPlaybackOwner, releasePlayback } from '@/lib/playback';
 import { useAppStore } from '@/store/useAppStore';
+import { useUIStore } from '@/store/useUIStore';
 import { colors, motion, sizes, spacing } from '@/theme';
 
 /**
@@ -53,6 +54,28 @@ function Watch({ videoId, source, comments, start }: { videoId: string; source: 
   });
   const timeUpdate = useEvent(player, 'timeUpdate');
   const current = timeUpdate?.currentTime ?? start;
+
+  /*
+   * Nối tiếp thời gian dọc ↔ ngang (docs/design/03 mục C).
+   * Vào: gán currentTime lúc tạo player có thể bị iOS bỏ qua khi video chưa tải xong
+   * → tua lại một lần khi player sẵn sàng.
+   * Ra: lưu giây đang xem để video ở feed phát tiếp từ đó.
+   */
+  const seeked = useRef(start <= 0);
+  useEventListener(player, 'statusChange', ({ status }) => {
+    if (status === 'readyToPlay' && !seeked.current) {
+      seeked.current = true;
+      if (Math.abs(player.currentTime - start) > 0.5) player.currentTime = start;
+    }
+  });
+  const lastTime = useRef(start);
+  lastTime.current = current;
+  useEffect(
+    () => () => {
+      useUIStore.getState().setResume({ videoId, time: lastTime.current });
+    },
+    [videoId],
+  );
 
   useEffect(() => {
     if (paused) {

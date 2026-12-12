@@ -80,7 +80,15 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
     }
   }, [focused, commentsFor, progress]);
 
-  const onLayout = (e: LayoutChangeEvent) => setHeight(Math.round(e.nativeEvent.layout.height));
+  /*
+   * Màn /watch xoay ngang cả cửa sổ → feed bên dưới cũng nhận bố cục ngang.
+   * Feed chỉ hiển thị dọc: bỏ qua bố cục ngang để không dựng lại sai rồi lệch vị trí khi quay về.
+   */
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width: w, height: h } = e.nativeEvent.layout;
+    if (w > h) return;
+    setHeight(Math.round(h));
+  };
 
   /**
    * Hình học khi mở bình luận (docs/design/01 mục A4):
@@ -137,6 +145,10 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
   const listRef = useRef<FlatList<Video>>(null);
   const activeRef = useRef(activeIndex);
   activeRef.current = activeIndex;
+  // chiều cao đổi (xoay màn hình, đổi tab) → giữ đúng video đang xem, không dừng giữa 2 video
+  useEffect(() => {
+    if (height > 0) listRef.current?.scrollToOffset({ offset: activeRef.current * height, animated: false });
+  }, [height]);
   const onVideoEnded = useCallback(() => {
     if (!videos.length) return;
     const next = (activeRef.current + 1) % videos.length;
