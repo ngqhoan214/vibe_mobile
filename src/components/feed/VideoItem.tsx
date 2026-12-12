@@ -108,6 +108,11 @@ function Player({ videoId, source, playing, rate, autoAdvance, fit, onEnded, onT
 
   // chỉ video đang thực sự được phát (trên màn hình) mới được chuyển sang video kế
   useEventListener(player, 'playToEnd', () => {
+    // không lặp → dừng hẳn ngay khi hết (log: v4 tự phát lại từ 0.0 sau khi hết, lúc đang cuộn sang video kế)
+    if (!player.loop) {
+      player.pause();
+      player.muted = true;
+    }
     if (autoAdvance && playingRef.current) onEnded();
   });
 
