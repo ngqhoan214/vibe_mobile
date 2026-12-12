@@ -12,13 +12,16 @@ type State = {
   following: Record<string, boolean>;
   likedComments: Record<string, boolean>;
   recentSearches: string[];
+  /** hết video tự chuyển sang video kế */
+  autoScroll: boolean;
 };
 
 type Actions = {
   toggleLike: (videoId: string) => void;
   toggleSave: (videoId: string) => void;
   toggleFollow: (userId: string) => void;
-  addComment: (videoId: string, text: string) => void;
+  addComment: (videoId: string, text: string, opts?: { parentId?: string; replyToUserId?: string }) => Comment;
+  setAutoScroll: (v: boolean) => void;
   publishVideo: (input: { uri: string; thumbnail?: string; caption: string }) => Video;
   toggleCommentLike: (commentId: string) => void;
   addRecent: (q: string) => void;
@@ -41,6 +44,9 @@ export const useAppStore = create<State & Actions>((set, get) => ({
   following: { u1: true, u3: true },
   likedComments: {},
   recentSearches: ['hoàng hôn', '#dance'],
+  autoScroll: true,
+
+  setAutoScroll: (autoScroll) => set({ autoScroll }),
 
   toggleCommentLike: (id) => set((s) => ({ likedComments: { ...s.likedComments, [id]: !s.likedComments[id] } })),
   addRecent: (q) =>
@@ -56,14 +62,24 @@ export const useAppStore = create<State & Actions>((set, get) => ({
   toggleSave: (id) => set((s) => ({ saved: { ...s.saved, [id]: !s.saved[id] } })),
   toggleFollow: (id) => set((s) => ({ following: { ...s.following, [id]: !s.following[id] } })),
 
-  addComment: (videoId, text) =>
+  addComment: (videoId, text, opts) => {
+    const c: Comment = {
+      id: `c_${Date.now()}`,
+      videoId,
+      userId: get().meId,
+      text,
+      parentId: opts?.parentId,
+      replyToUserId: opts?.replyToUserId,
+      likes: 0,
+      createdAt: new Date().toISOString(),
+    };
     set((s) => ({
-      comments: [
-        { id: `c_${Date.now()}`, videoId, userId: s.meId, text, likes: 0, createdAt: new Date().toISOString() },
-        ...s.comments,
-      ],
+      // bình luận gốc mới lên đầu; phản hồi nối cuối luồng (cũ → mới)
+      comments: c.parentId ? [...s.comments, c] : [c, ...s.comments],
       videos: s.videos.map((v) => (v.id === videoId ? { ...v, comments: v.comments + 1 } : v)),
-    })),
+    }));
+    return c;
+  },
 
   publishVideo: ({ uri, thumbnail, caption }) => {
     const video: Video = {

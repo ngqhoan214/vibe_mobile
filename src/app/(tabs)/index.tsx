@@ -1,17 +1,19 @@
-import { useIsFocused } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { router, useIsFocused } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { VideoFeed } from '@/components/feed/VideoFeed';
 import { useTabBarSpace } from '@/components/navigation/GlassTabBar';
-import { EmptyState, IconButton, ScalePressable, Text } from '@/components/ui';
+import { EmptyState, GlassView, IconButton, ScalePressable, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
 import { useAppStore } from '@/store/useAppStore';
-import { colors, radius, spacing } from '@/theme';
-import { router } from 'expo-router';
+import { useUIStore } from '@/store/useUIStore';
+import { colors, motion, radius, spacing } from '@/theme';
 import { Video } from '@/types';
 
 type FeedTab = 'following' | 'foryou';
+const TOAST_MS = 1500;
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -25,6 +27,23 @@ export default function HomeScreen() {
   }, []);
   const videos = useAppStore((s) => s.videos);
   const following = useAppStore((s) => s.following);
+  const autoScroll = useAppStore((s) => s.autoScroll);
+  const immersive = useUIStore((s) => s.immersive);
+
+  // thông báo ngắn khi bật/tắt tự cuộn
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+  const toggleAutoScroll = () => {
+    const next = !autoScroll;
+    useAppStore.getState().setAutoScroll(next);
+    haptic.select();
+    setToast(next ? 'Đã bật tự cuộn' : 'Đã tắt tự cuộn');
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+  };
 
   const data = useMemo(() => (tab === 'foryou' ? videos : videos.filter((v) => following[v.userId])), [tab, videos, following]);
 
@@ -47,8 +66,15 @@ export default function HomeScreen() {
         }
       />
 
-      <View style={[styles.top, { paddingTop: insets.top + spacing.xs }]} pointerEvents="box-none">
-        <View style={styles.side} />
+      <View style={[styles.top, { paddingTop: insets.top + spacing.xs }, immersive && styles.hidden]} pointerEvents={immersive ? 'none' : 'box-none'}>
+        <View style={[styles.side, styles.left]}>
+          <IconButton
+            icon={autoScroll ? 'play-skip-forward-circle' : 'play-skip-forward-circle-outline'}
+            label={autoScroll ? 'Tắt tự cuộn' : 'Bật tự cuộn'}
+            color={autoScroll ? colors.accentAlt : colors.text}
+            onPress={toggleAutoScroll}
+          />
+        </View>
         <View style={styles.segment}>
           {(
             [
@@ -84,6 +110,20 @@ export default function HomeScreen() {
           />
         </View>
       </View>
+
+      {toast && (
+        <Animated.View
+          key={toast}
+          entering={FadeIn.duration(motion.fast)}
+          exiting={FadeOut.duration(motion.fast)}
+          style={[styles.toastWrap, { top: insets.top + 56 }]}
+          pointerEvents="none"
+        >
+          <GlassView rounded="pill" style={styles.toast}>
+            <Text variant="caption">{toast}</Text>
+          </GlassView>
+        </Animated.View>
+      )}
     </View>
   );
 }
@@ -92,6 +132,10 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   top: { position: 'absolute', left: 0, right: 0, top: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.sm },
   side: { width: 44, alignItems: 'flex-end' },
+  left: { alignItems: 'flex-start' },
+  hidden: { opacity: 0 },
+  toastWrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  toast: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   segment: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: spacing.xl },
   segItem: { alignItems: 'center', paddingVertical: spacing.sm, gap: spacing.xs },
   indicator: { width: 20, height: 3, borderRadius: radius.pill, backgroundColor: colors.transparent },

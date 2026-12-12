@@ -1,10 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { ComponentRef, useMemo, useRef, useState } from 'react';
 import { FlatList, Keyboard, KeyboardAvoidingView, PanResponder, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { SharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
-import { SHEET_TIMING } from '@/components/feed/FeedContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SHEET_TIMING } from '@/components/feed/FeedContext';
 import { Avatar, EmptyState, IconButton, Text } from '@/components/ui';
 import { formatCount, timeAgo } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
@@ -13,22 +13,58 @@ import { colors, radius, sizes, spacing, typography } from '@/theme';
 import { Comment } from '@/types';
 
 const CLOSE_DRAG = 90;
+/** số phản hồi hiện thêm mỗi lần nhấn (docs/design/02 mục A) */
+const REPLY_PAGE = 5;
 
-function CommentRow({ c, onOpenUser }: { c: Comment; onOpenUser: (id: string) => void }) {
+type ReplyTarget = { rootId: string; userId: string };
+
+// ---------------------------------------------------------------------------
+// Một bình luận (gốc hoặc phản hồi)
+// ---------------------------------------------------------------------------
+function CommentItem({
+  c,
+  isReply,
+  onReply,
+  onOpenUser,
+}: {
+  c: Comment;
+  isReply?: boolean;
+  onReply: (c: Comment) => void;
+  onOpenUser: (id: string) => void;
+}) {
   const user = useAppStore((s) => s.users[c.userId]);
+  const replyTo = useAppStore((s) => (c.replyToUserId ? s.users[c.replyToUserId] : undefined));
   const liked = useAppStore((s) => !!s.likedComments[c.id]);
+  const avatarSize = isReply ? sizes.avatarSm - 4 : sizes.avatarSm + 4;
+
   return (
-    <View style={styles.row}>
+    <View style={[styles.item, isReply && styles.replyItem]}>
       <Pressable onPress={() => onOpenUser(user.id)} accessibilityLabel={user.displayName} style={({ pressed }) => pressed && styles.dim}>
-        <Avatar uri={user.avatar} size={sizes.avatarSm + 4} />
+        <Avatar uri={user.avatar} size={avatarSize} />
       </Pressable>
       <View style={styles.body}>
-        <Text variant="caption" tone="secondary">
-          {user.displayName} · {timeAgo(c.createdAt)}
+        <Text variant="caption" tone="secondary" numberOfLines={1}>
+          {user.displayName}
+          {replyTo && (
+            <Text variant="caption" tone="tertiary">
+              {'  ▸ '}
+              {replyTo.displayName}
+            </Text>
+          )}
         </Text>
         <Text variant="body">{c.text}</Text>
+        <View style={styles.metaRow}>
+          <Text variant="caption" tone="tertiary">
+            {timeAgo(c.createdAt)}
+          </Text>
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => onReply(c)} style={({ pressed }) => pressed && styles.dim}>
+            <Text variant="caption" tone="secondary" style={styles.bold}>
+              Trả lời
+            </Text>
+          </Pressable>
+        </View>
       </View>
-      {/* nhấn: chỉ sáng lên, không phóng to (quy tắc UI) */}
+      {/* nhấn: chỉ sáng lên, không phóng to */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={liked ? 'Bỏ thích bình luận' : 'Thích bình luận'}
@@ -54,6 +90,60 @@ function CommentRow({ c, onOpenUser }: { c: Comment; onOpenUser: (id: string) =>
   );
 }
 
+// ---------------------------------------------------------------------------
+// Luồng: bình luận gốc + phản hồi phân trang 5/lần
+// ---------------------------------------------------------------------------
+function Thread({
+  root,
+  replies,
+  shown,
+  onShowMore,
+  onHide,
+  onReply,
+  onOpenUser,
+}: {
+  root: Comment;
+  replies: Comment[];
+  shown: number;
+  onShowMore: () => void;
+  onHide: () => void;
+  onReply: (c: Comment) => void;
+  onOpenUser: (id: string) => void;
+}) {
+  const visible = replies.slice(0, shown);
+  const remaining = replies.length - visible.length;
+
+  return (
+    <View>
+      <CommentItem c={root} onReply={onReply} onOpenUser={onOpenUser} />
+      {visible.map((r) => (
+        <CommentItem key={r.id} c={r} isReply onReply={onReply} onOpenUser={onOpenUser} />
+      ))}
+      {replies.length > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={6}
+          onPress={() => {
+            haptic.select();
+            if (remaining > 0) onShowMore();
+            else onHide();
+          }}
+          style={({ pressed }) => [styles.more, pressed && styles.dim]}
+        >
+          <View style={styles.moreLine} />
+          <Text variant="caption" tone="secondary" style={styles.bold}>
+            {remaining > 0 ? (shown === 0 ? `Xem ${replies.length} phản hồi` : `Xem thêm ${remaining} phản hồi`) : 'Ẩn'}
+          </Text>
+          <Ionicons name={remaining > 0 ? 'chevron-down' : 'chevron-up'} size={14} color={colors.textSecondary} />
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bảng bình luận
+// ---------------------------------------------------------------------------
 export type CommentsPanelProps = {
   videoId: string;
   height: number;
@@ -61,21 +151,28 @@ export type CommentsPanelProps = {
   onClose: () => void;
 };
 
-/** Bảng bình luận nằm dưới video đã thu nhỏ. Đóng: ✕, kéo thanh nắm xuống, hoặc chạm video. */
+/** Bảng bình luận dưới video đã thu nhỏ. Đóng: ✕, kéo xuống bất kỳ đâu, hoặc chạm vùng video. */
 export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPanelProps) {
   const insets = useSafeAreaInsets();
   const all = useAppStore((s) => s.comments);
+  const users = useAppStore((s) => s.users);
   const me = useAppStore((s) => s.users[s.meId]);
   const total = useAppStore((s) => s.videos.find((v) => v.id === videoId)?.comments ?? 0);
-  const list = useMemo(() => all.filter((c) => c.videoId === videoId), [all, videoId]);
   const [text, setText] = useState('');
-  /** vị trí cuộn của danh sách — chỉ cho kéo đóng khi đang ở đầu danh sách */
+  const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
+  /** số phản hồi đang hiện của từng luồng (0 = ẩn hết) */
+  const [shown, setShown] = useState<Record<string, number>>({});
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const listOffset = useRef(0);
 
-  /**
-   * Kéo xuống ở BẤT KỲ đâu trong khung (khi danh sách đang ở đầu) để đóng.
-   * Kéo điều khiển trực tiếp `progress` → video lớn dần theo ngón tay, không nảy.
-   */
+  const { roots, repliesOf } = useMemo(() => {
+    const mine = all.filter((c) => c.videoId === videoId);
+    const map: Record<string, Comment[]> = {};
+    for (const c of mine) if (c.parentId) (map[c.parentId] ??= []).push(c);
+    return { roots: mine.filter((c) => !c.parentId), repliesOf: map };
+  }, [all, videoId]);
+
+  /** Kéo xuống ở bất kỳ đâu (khi danh sách ở đầu) để đóng; video lớn dần theo tay. */
   const pan = useMemo(() => {
     const isPullDown = (dy: number, dx: number) => dy > 8 && dy > Math.abs(dx) * 1.5 && listOffset.current <= 0;
     const release = (dy: number, vy: number) => {
@@ -94,15 +191,31 @@ export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPa
     });
   }, [height, onClose, progress]);
 
-  const anim = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - progress.value) * height }],
-  }));
+  const anim = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.value) * height }] }));
+
+  const startReply = (c: Comment) => {
+    haptic.tap();
+    setReplyTo({ rootId: c.parentId ?? c.id, userId: c.userId });
+    inputRef.current?.focus();
+  };
 
   const send = () => {
     const t = text.trim();
     if (!t) return;
     haptic.success();
-    useAppStore.getState().addComment(videoId, t);
+    if (replyTo) {
+      const isDirectToRoot = all.find((c) => c.id === replyTo.rootId)?.userId === replyTo.userId;
+      useAppStore.getState().addComment(videoId, t, {
+        parentId: replyTo.rootId,
+        replyToUserId: isDirectToRoot ? undefined : replyTo.userId,
+      });
+      // mở luồng đến hết để thấy ngay phản hồi vừa gửi
+      const count = (repliesOf[replyTo.rootId]?.length ?? 0) + 1;
+      setShown((s) => ({ ...s, [replyTo.rootId]: count }));
+      setReplyTo(null);
+    } else {
+      useAppStore.getState().addComment(videoId, t);
+    }
     setText('');
   };
 
@@ -119,11 +232,23 @@ export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPa
           <Text variant="headline">{formatCount(total)} bình luận</Text>
           <IconButton icon="close" label="Đóng bình luận" onPress={onClose} style={styles.close} />
         </View>
+
         <FlatList
           style={styles.flex}
-          data={list}
+          data={roots}
           keyExtractor={(c) => c.id}
-          renderItem={({ item }) => <CommentRow c={item} onOpenUser={openUser} />}
+          extraData={shown}
+          renderItem={({ item }) => (
+            <Thread
+              root={item}
+              replies={repliesOf[item.id] ?? []}
+              shown={shown[item.id] ?? 0}
+              onShowMore={() => setShown((s) => ({ ...s, [item.id]: (s[item.id] ?? 0) + REPLY_PAGE }))}
+              onHide={() => setShown((s) => ({ ...s, [item.id]: 0 }))}
+              onReply={startReply}
+              onOpenUser={openUser}
+            />
+          )}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           onScroll={(e) => {
@@ -135,12 +260,23 @@ export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPa
           automaticallyAdjustContentInsets={false}
           ListEmptyComponent={<EmptyState icon="chatbubble-outline" title="Chưa có bình luận" message="Hãy là người đầu tiên bình luận!" />}
         />
+
+        {replyTo && (
+          <View style={styles.replyBar}>
+            <Text variant="caption" tone="secondary" style={styles.flex} numberOfLines={1}>
+              Đang trả lời <Text variant="caption" style={styles.bold}>{users[replyTo.userId]?.displayName}</Text>
+            </Text>
+            <IconButton icon="close" label="Huỷ trả lời" size={sizes.iconSm} color={colors.textTertiary} onPress={() => setReplyTo(null)} />
+          </View>
+        )}
+
         <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
           <Avatar uri={me.avatar} size={sizes.avatarSm} />
           <TextInput
+            ref={inputRef}
             value={text}
             onChangeText={setText}
-            placeholder="Thêm bình luận..."
+            placeholder={replyTo ? `Trả lời ${users[replyTo.userId]?.displayName}...` : 'Thêm bình luận...'}
             placeholderTextColor={colors.textTertiary}
             style={styles.input}
             keyboardAppearance="dark"
@@ -155,8 +291,12 @@ export function CommentsPanel({ videoId, height, progress, onClose }: CommentsPa
   );
 }
 
+const REPLY_INDENT = sizes.avatarSm + 4 + spacing.md;
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  bold: { fontWeight: '600' },
+  dim: { opacity: 0.6 },
   panel: {
     position: 'absolute',
     left: 0,
@@ -177,12 +317,29 @@ const styles = StyleSheet.create({
   },
   grabber: { width: 36, height: 5, borderRadius: radius.pill, backgroundColor: colors.borderStrong, marginBottom: spacing.sm },
   close: { position: 'absolute', right: spacing.sm, top: spacing.sm },
-  row: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  item: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  replyItem: { paddingLeft: spacing.lg + REPLY_INDENT, paddingVertical: spacing.xs },
   body: { flex: 1, gap: spacing.xxs },
-  dim: { opacity: 0.7 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, marginTop: spacing.xxs },
   like: { alignItems: 'center', minWidth: sizes.hitSlop - 12 },
   likeIcon: { width: 30, height: 30, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   likeIconPressed: { backgroundColor: colors.pressGlow },
+  more: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingLeft: spacing.lg + REPLY_INDENT,
+    paddingVertical: spacing.sm,
+    minHeight: 36,
+  },
+  moreLine: { width: 24, height: StyleSheet.hairlineWidth, backgroundColor: colors.textTertiary },
+  replyBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.xs,
+    backgroundColor: colors.surfaceRaised,
+  },
   inputBar: {
     flexDirection: 'row',
     alignItems: 'center',

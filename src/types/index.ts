@@ -32,6 +32,10 @@ export type Comment = {
   videoId: string;
   userId: string;
   text: string;
+  /** id bình luận gốc nếu đây là phản hồi (luồng 2 tầng) */
+  parentId?: string;
+  /** người được trả lời trực tiếp (khi trả lời một phản hồi) */
+  replyToUserId?: string;
   likes: number;
   createdAt: string;
 };

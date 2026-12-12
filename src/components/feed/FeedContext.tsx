@@ -22,6 +22,8 @@ export type FeedContextValue = {
   commentsFor: string | null;
   openComments: (videoId: string) => void;
   closeComments: () => void;
+  /** video đang phát đã hết (tự cuộn sang video kế) */
+  onVideoEnded: () => void;
   /** 0 = bình thường, 1 = video thu nhỏ + bảng bình luận mở */
   progress: SharedValue<number>;
   geometry: CommentGeometry;

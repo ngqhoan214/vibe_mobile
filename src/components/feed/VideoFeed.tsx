@@ -97,9 +97,19 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
     });
   }, [progress]);
 
+  // tự cuộn: hết video → sang video kế; hết danh sách → về đầu (docs/design/02 mục B)
+  const listRef = useRef<FlatList<Video>>(null);
+  const activeRef = useRef(activeIndex);
+  activeRef.current = activeIndex;
+  const onVideoEnded = useCallback(() => {
+    if (!videos.length) return;
+    const next = (activeRef.current + 1) % videos.length;
+    listRef.current?.scrollToIndex({ index: next, animated: true });
+  }, [videos.length]);
+
   const ctx = useMemo<FeedContextValue>(
-    () => ({ commentsFor, openComments, closeComments, progress, geometry }),
-    [commentsFor, openComments, closeComments, progress, geometry],
+    () => ({ commentsFor, openComments, closeComments, onVideoEnded, progress, geometry }),
+    [commentsFor, openComments, closeComments, onVideoEnded, progress, geometry],
   );
 
   const renderItem = useCallback(
@@ -121,6 +131,7 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
       <View style={styles.root} onLayout={onLayout}>
         {height > 0 && (
           <FlatList
+            ref={listRef}
             data={videos}
             keyExtractor={(v) => v.id}
             renderItem={renderItem}

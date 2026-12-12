@@ -47,7 +47,8 @@
 - Trước khi báo hoàn thành: chạy `npx tsc --noEmit` và `npx expo-doctor` (nếu có mạng) phải sạch.
 
 - Tính năng có thay đổi UX đáng kể: viết tài liệu thiết kế trong `docs/design/NN-ten.md` (vấn đề → nghiên cứu mẫu → hành vi → kiến trúc → tiêu chí chấp nhận) trước khi code.
-- Một mẫu cho mỗi việc: bình luận = `CommentsPanel` (video thu nhỏ), tìm kiếm = màn `/search` + `src/lib/search.ts`.
+- Một mẫu cho mỗi việc: bình luận = `CommentsPanel` (video thu nhỏ, luồng 2 tầng, phản hồi hiện 5/lần), tìm kiếm = màn `/search` + `src/lib/search.ts`.
+- Cử chỉ trên video (không được xung đột): chạm = dừng/phát · chạm đúp = tim · giữ nửa phải = 2x · lướt dọc = đổi video · lướt trái = trang cá nhân tác giả.
 
 ## 5. Quy trình làm việc
 - Làm theo **WBS** trong `docs/WBS.md`; cập nhật trạng thái (☐ / ◐ / ☑) sau mỗi hạng mục.

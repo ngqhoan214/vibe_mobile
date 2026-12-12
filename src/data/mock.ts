@@ -68,16 +68,46 @@ const commentTexts = [
   'Hay thật sự 👏👏',
 ];
 
-export const comments: Comment[] = videos.flatMap((video, vi) =>
-  commentTexts.slice(0, 3 + (vi % 4)).map((text, ci) => ({
+const replyTexts = [
+  'Chuẩn luôn!',
+  'Mình cũng nghĩ vậy 😆',
+  'Bài này là “Chill Beat” đó bạn',
+  'Có mình nè 🙋‍♀️',
+  'Đồng ý 100%',
+  'Hahaha',
+  'Xem lại lần nữa thấy hay hơn',
+  'Follow rồi nha',
+  'Ai đi ngang qua thả tim giùm',
+  'Tuyệt vời',
+  'Quá đỉnh luôn',
+  'Cảm ơn bạn nhé!',
+];
+
+const otherUser = (n: number) => users[1 + (n % (users.length - 1))].id;
+
+/** Bình luận gốc + phản hồi mẫu: bình luận đầu mỗi video có 12 phản hồi, bình luận thứ 3 có 3. */
+export const comments: Comment[] = videos.flatMap((video, vi) => {
+  const roots: Comment[] = commentTexts.slice(0, 3 + (vi % 4)).map((text, ci) => ({
     id: `c_${video.id}_${ci}`,
     videoId: video.id,
-    userId: users[1 + ((vi + ci) % (users.length - 1))].id,
+    userId: otherUser(vi + ci),
     text,
     likes: (ci + 1) * 37 * (vi + 1),
-    createdAt: ago(ci + vi + 1),
-  })),
-);
+    createdAt: ago(ci + vi + 10),
+  }));
+  const replies = (root: Comment, count: number): Comment[] =>
+    Array.from({ length: count }, (_, ri) => ({
+      id: `${root.id}_r${ri}`,
+      videoId: video.id,
+      userId: otherUser(vi + ri + 2),
+      parentId: root.id,
+      replyToUserId: ri % 4 === 3 ? otherUser(vi + ri + 1) : undefined,
+      text: replyTexts[ri % replyTexts.length],
+      likes: (ri * 7) % 23,
+      createdAt: ago(9 - ri * 0.5),
+    }));
+  return [...roots, ...replies(roots[0], 12), ...(roots[2] ? replies(roots[2], 3) : [])];
+});
 
 export const notifications: AppNotification[] = [
   { id: 'n1', kind: 'like', userId: 'u5', videoId: vid(1), createdAt: ago(0.2), read: false },
