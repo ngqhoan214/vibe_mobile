@@ -151,10 +151,15 @@ export type CommentsPanelProps = {
   onClose: () => void;
   /** "sheet" = bảng trượt từ dưới (dọc) · "side" = cột bên phải khi xem ngang (docs/design/03 mục C) */
   variant?: 'sheet' | 'side';
+  /**
+   * Chế độ "side" nằm trong lớp xoay 90° (bàn phím iOS vẫn bật theo chiều dọc) → không gõ tại chỗ:
+   * bấm viết/trả lời gọi onCompose (thoát toàn màn hình rồi mở bình luận dọc).
+   */
+  onCompose?: () => void;
 };
 
 /** Bảng bình luận dưới video đã thu nhỏ. Đóng: ✕, kéo xuống bất kỳ đâu, hoặc chạm vùng video. */
-export function CommentsPanel({ videoId, height, progress, onClose, variant = 'sheet' }: CommentsPanelProps) {
+export function CommentsPanel({ videoId, height, progress, onClose, variant = 'sheet', onCompose }: CommentsPanelProps) {
   const side = variant === 'side';
   const insets = useSafeAreaInsets();
   const all = useAppStore((s) => s.comments);
@@ -198,6 +203,7 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
 
   const startReply = (c: Comment) => {
     haptic.tap();
+    if (side && onCompose) return onCompose();
     setReplyTo({ rootId: c.parentId ?? c.id, userId: c.userId });
     inputRef.current?.focus();
   };
@@ -273,6 +279,14 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
           </View>
         )}
 
+        {side && onCompose ? (
+          <Pressable onPress={onCompose} accessibilityRole="button" accessibilityLabel="Viết bình luận" style={({ pressed }) => [styles.inputBar, pressed && styles.dim]}>
+            <Avatar uri={me.avatar} size={sizes.avatarSm} />
+            <Text variant="body" tone="tertiary" style={styles.flex}>
+              Viết bình luận...
+            </Text>
+          </Pressable>
+        ) : (
         <View style={[styles.inputBar, { paddingBottom: side ? spacing.md : Math.max(insets.bottom, spacing.md) }]}>
           <Avatar uri={me.avatar} size={sizes.avatarSm} />
           <TextInput
@@ -289,6 +303,7 @@ export function CommentsPanel({ videoId, height, progress, onClose, variant = 's
           />
           <IconButton icon="arrow-up-circle" label="Gửi" size={sizes.iconLg} color={text.trim() ? colors.accent : colors.textTertiary} onPress={send} />
         </View>
+        )}
       </KeyboardAvoidingView>
     </Animated.View>
   );

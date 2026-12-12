@@ -4,6 +4,8 @@ import { motion } from '@/theme';
 
 /** Mở/đóng bảng bình luận: timing + easing, không nảy. */
 export const SHEET_TIMING = { duration: motion.sheet, easing: Easing.out(Easing.cubic) };
+/** xoay + phóng to video sang toàn màn hình ngang: một chuyển động liền, êm hai đầu */
+export const ROTATE_TIMING = { duration: motion.slow, easing: Easing.inOut(Easing.cubic) };
 
 export type CommentGeometry = {
   /** bề rộng feed (để giữ video đúng toạ độ màn hình khi bị clip) */
@@ -32,6 +34,9 @@ export type FeedContextValue = {
   creatorOpen: boolean;
   /** thả tay / bấm: trượt nốt về trạng thái mở hoặc đóng */
   settleCreator: (open: boolean) => void;
+  /** video đang xem toàn màn hình ngang (xoay khung video 90°, docs/design/03 mục C) */
+  fullscreenFor: string | null;
+  setFullscreen: (videoId: string | null) => void;
   /** 0 = bình thường, 1 = video thu nhỏ + bảng bình luận mở */
   progress: SharedValue<number>;
   geometry: CommentGeometry;

@@ -17,6 +17,11 @@ export type ProgressScrubberProps = {
   onScrubStart: () => void;
   onSeek: (time: number) => void;
   onScrubEnd: (time: number) => void;
+  /**
+   * Trục kéo trên màn hình thật. "y" khi thanh nằm trong lớp đã xoay 90° (toàn màn hình ngang):
+   * cử chỉ báo toạ độ màn hình chưa xoay → kéo "sang phải" của video = kéo xuống.
+   */
+  axis?: 'x' | 'y';
 };
 
 /** vùng chạm cao hơn thanh để dễ kéo */
@@ -28,7 +33,7 @@ const HIT = 28;
  * - Khi kéo: thanh dày lên + hiện "hiện tại / tổng" lớn ở giữa.
  * - Khi tạm dừng: hiện "đã xem / tổng" nhỏ ngay trên thanh.
  */
-export function ProgressScrubber({ current, duration, width, bottom, paused, onScrubStart, onSeek, onScrubEnd }: ProgressScrubberProps) {
+export function ProgressScrubber({ current, duration, width, bottom, paused, onScrubStart, onSeek, onScrubEnd, axis = 'x' }: ProgressScrubberProps) {
   const [scrubTime, setScrubTime] = useState<number | null>(null);
   const startTime = useRef(0);
   const live = useRef({ current, duration });
@@ -50,22 +55,22 @@ export function ProgressScrubber({ current, duration, width, bottom, paused, onS
         onScrubStart();
       },
       onPanResponderMove: (_, g) => {
-        const t = timeFor(g.dx);
+        const t = timeFor(axis === 'y' ? g.dy : g.dx);
         setScrubTime(t);
         onSeek(t);
       },
       onPanResponderRelease: (_, g) => {
-        const t = timeFor(g.dx);
+        const t = timeFor(axis === 'y' ? g.dy : g.dx);
         setScrubTime(null);
         onScrubEnd(t);
       },
       onPanResponderTerminate: (_, g) => {
-        const t = timeFor(g.dx);
+        const t = timeFor(axis === 'y' ? g.dy : g.dx);
         setScrubTime(null);
         onScrubEnd(t);
       },
     });
-  }, [width, onScrubStart, onSeek, onScrubEnd]);
+  }, [width, onScrubStart, onSeek, onScrubEnd, axis]);
 
   const shown = scrubTime ?? current;
   const ratio = duration > 0 ? Math.min(1, shown / duration) : 0;

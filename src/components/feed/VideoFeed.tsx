@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, FlatListProps, Keyboard, LayoutChangeEvent, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommentsPanel } from '@/components/comments/CommentsPanel';
 import { useUIStore } from '@/store/useUIStore';
@@ -31,7 +32,7 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
   const { width: windowW } = useWindowDimensions();
-  /** bề ngang theo bố cục dọc thật — không đổi khi màn /watch xoay ngang cả cửa sổ */
+  /** bề ngang theo bố cục dọc thật — không đổi nếu cửa sổ bị xoay ngang */
   const [layoutW, setLayoutW] = useState(0);
   const width = layoutW || windowW;
   const [activeIndex, setActiveIndex] = useState(initialIndex);
@@ -51,6 +52,8 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
   // ---- Trang nhà sáng tạo kéo theo tay (docs/design/03 mục A) ----
   const creatorX = useSharedValue(0);
   const [creatorOpen, setCreatorOpen] = useState(false);
+  /** video đang xem toàn màn hình ngang — khoá cuộn, ẩn mọi thứ khác */
+  const [fullscreenFor, setFullscreen] = useState<string | null>(null);
   const settleCreator = useCallback(
     (open: boolean) => {
       setCreatorOpen(open);
@@ -64,8 +67,13 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
 
   // tab bar ẩn khi đang xem bình luận / trang nhà sáng tạo
   useEffect(() => {
-    setImmersive(focused && (commentsFor !== null || creatorOpen));
-  }, [focused, commentsFor, creatorOpen, setImmersive]);
+    setImmersive(focused && (commentsFor !== null || creatorOpen || fullscreenFor !== null));
+  }, [focused, commentsFor, creatorOpen, fullscreenFor, setImmersive]);
+
+  // rời màn hình → thoát toàn màn hình
+  useEffect(() => {
+    if (!focused) setFullscreen(null);
+  }, [focused]);
 
   // rời màn hình → đóng trang nhà sáng tạo
   useEffect(() => {
@@ -84,7 +92,7 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
   }, [focused, commentsFor, progress]);
 
   /*
-   * Màn /watch xoay ngang cả cửa sổ → feed bên dưới cũng nhận bố cục ngang.
+   * Nếu cửa sổ bị xoay ngang (app khoá dọc, phòng hờ) → bỏ qua bố cục ngang.
    * Feed chỉ hiển thị dọc: bỏ qua bố cục ngang để không dựng lại sai rồi lệch vị trí khi quay về.
    */
   const onLayout = (e: LayoutChangeEvent) => {
@@ -160,8 +168,8 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
   }, [videos.length]);
 
   const ctx = useMemo<FeedContextValue>(
-    () => ({ commentsFor, openComments, closeComments, onVideoEnded, progress, geometry, creatorX, creatorOpen, settleCreator }),
-    [commentsFor, openComments, closeComments, onVideoEnded, progress, geometry, creatorX, creatorOpen, settleCreator],
+    () => ({ commentsFor, openComments, closeComments, onVideoEnded, progress, geometry, creatorX, creatorOpen, settleCreator, fullscreenFor, setFullscreen }),
+    [commentsFor, openComments, closeComments, onVideoEnded, progress, geometry, creatorX, creatorOpen, settleCreator, fullscreenFor],
   );
 
   const renderItem = useCallback(
@@ -189,8 +197,8 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
             data={videos}
             keyExtractor={(v) => v.id}
             renderItem={renderItem}
-            extraData={commentsFor}
-            scrollEnabled={commentsFor === null}
+            extraData={[commentsFor, fullscreenFor]}
+            scrollEnabled={commentsFor === null && fullscreenFor === null}
             pagingEnabled
             snapToInterval={height}
             snapToAlignment="start"
@@ -229,7 +237,8 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
         {commentsFor && height > 0 && (
           <CommentsPanel videoId={commentsFor} height={geometry.panelHeight} progress={progress} onClose={closeComments} />
         )}
-        {creatorId && height > 0 && focused && (
+        {fullscreenFor && <StatusBar hidden animated />}
+        {creatorId && height > 0 && focused && !fullscreenFor && (
           <CreatorPanel userId={creatorId} width={width} creatorX={creatorX} onSettle={settleCreator} />
         )}
       </View>

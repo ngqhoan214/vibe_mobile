@@ -50,7 +50,7 @@
 - Tính năng có thay đổi UX đáng kể: viết tài liệu thiết kế trong `docs/design/NN-ten.md` (vấn đề → nghiên cứu mẫu → hành vi → kiến trúc → tiêu chí chấp nhận) trước khi code.
 - Một mẫu cho mỗi việc: bình luận = `CommentsPanel` (video thu nhỏ, luồng 2 tầng, phản hồi hiện 5/lần), tìm kiếm = màn `/search` + `src/lib/search.ts`.
 - Cử chỉ trên video (không được xung đột): chạm 1 lần = dừng/phát (khi dừng hiện "đã xem / tổng") · chạm đúp = tim · giữ nửa phải = 2x · lướt dọc = đổi video · lướt trái = trang tác giả trượt vào theo tay · kéo thanh tiến trình = tua.
-- Video ngang: hiển thị `contain` (không cắt); xem ngang qua `/watch/[id]` (chỉ màn này xoay ngang), bình luận cột phải ~38% (tối thiểu 320pt).
+- Video ngang: hiển thị `contain` (không cắt), có nút "Toàn màn hình" → **xoay + phóng to chính khung video 90° trong feed** (một chuyển động `ROTATE_TIMING`, không đổi màn, không xoay cửa sổ — app khoá dọc). Mặc định chỉ có video; chạm để hiện điều khiển. Viết bình luận khi ngang → thoát về dọc rồi mở bình luận.
 - Thanh trạng thái: dùng `<StatusBar>` của `expo-status-bar`; KHÔNG dùng option `statusBarHidden`/`statusBarStyle` của Stack (cần UIViewControllerBasedStatusBarAppearance=YES → lỗi đỏ trong Expo Go).
 - Player dựng sẵn: KHÔNG gán `playbackRate` khi chưa được phép phát (trên iOS gán rate = phát).
 
