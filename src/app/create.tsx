@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Button, EmptyState, Header, IconButton, Screen, Text } from '@/components/ui';
 import { haptic } from '@/lib/haptics';
+import { dbEnabled, MAX_UPLOAD_BYTES } from '@/services/db';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, radius, spacing, typography } from '@/theme';
 
@@ -25,28 +26,40 @@ export default function CreateScreen() {
   const [uri, setUri] = useState<string | null>(null);
   /** kích thước video đã chọn → tự nhận diện video ngang */
   const [size, setSize] = useState<{ width?: number; height?: number }>({});
+  const [mime, setMime] = useState<string | undefined>();
   const [caption, setCaption] = useState('');
   const [posting, setPosting] = useState(false);
 
   const pick = async (source: 'library' | 'camera') => {
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['videos'], videoMaxDuration: MAX_SECONDS, quality: 1 };
+    const opts: ImagePicker.ImagePickerOptions = {
+      mediaTypes: ['videos'],
+      videoMaxDuration: MAX_SECONDS,
+      quality: 1,
+      // iOS xuất lại 720p H.264 → nhẹ hơn nhiều lần, tải lên nhanh, tiết kiệm dung lượng gói Free
+      videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
+    };
     if (source === 'camera') {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) return Alert.alert('Cần quyền camera', 'Hãy cấp quyền camera trong Cài đặt để quay video.');
     }
     const res = source === 'camera' ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-    if (!res.canceled && res.assets[0]) {
-      haptic.success();
-      setUri(res.assets[0].uri);
-      setSize({ width: res.assets[0].width || undefined, height: res.assets[0].height || undefined });
+    const asset = !res.canceled ? res.assets[0] : undefined;
+    if (!asset) return;
+    if (dbEnabled && asset.fileSize && asset.fileSize > MAX_UPLOAD_BYTES) {
+      haptic.error();
+      return Alert.alert('Video quá lớn', `Video sau khi nén vẫn ${Math.round(asset.fileSize / 1048576)} MB (tối đa 50 MB). Hãy chọn video ngắn hơn.`);
     }
+    haptic.success();
+    setUri(asset.uri);
+    setMime(asset.mimeType ?? undefined);
+    setSize({ width: asset.width || undefined, height: asset.height || undefined });
   };
 
   const publish = () => {
     if (!uri) return;
     setPosting(true);
-    // Giai đoạn 1: lưu cục bộ. Giai đoạn 2: upload lên storage qua src/services.
-    useAppStore.getState().publishVideo({ uri, caption, ...size });
+    // vào feed ngay (phát từ file trên máy); tải lên máy chủ chạy nền — docs/design/06-upload-video.md
+    useAppStore.getState().publishVideo({ uri, mime, caption, ...size });
     haptic.success();
     setPosting(false);
     router.dismissTo('/profile');
@@ -88,7 +101,9 @@ export default function CreateScreen() {
             <View style={styles.hint}>
               <Ionicons name="information-circle-outline" size={16} color={colors.textTertiary} />
               <Text variant="caption" tone="tertiary" style={styles.flex}>
-                Video được lưu trên thiết bị này (bản MVP). Đồng bộ máy chủ sẽ có ở giai đoạn 2.
+                {dbEnabled
+                  ? 'Video sẽ tải lên máy chủ ở chế độ nền — xem tiến trình ngay trên video trong Hồ sơ. Mọi người thấy video khi mở app.'
+                  : 'Chưa kết nối máy chủ: video chỉ lưu trên thiết bị này.'}
               </Text>
             </View>
             <Button title="Đăng" icon="paper-plane-outline" onPress={publish} loading={posting} />

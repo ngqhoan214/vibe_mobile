@@ -3,14 +3,48 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { ReactElement } from 'react';
-import { FlatList, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { ScalePressable, Text } from '@/components/ui';
 import { formatCount } from '@/lib/format';
 import { useVideoThumbnail } from '@/lib/useVideoThumbnail';
-import { colors, gradients, radius, spacing } from '@/theme';
+import { useUploadStore } from '@/store/useUploadStore';
+import { colors, gradients, radius, sizes, spacing } from '@/theme';
 import { Video } from '@/types';
 
 export const THUMB_RATIO = 16 / 11;
+
+/** Lớp phủ khi video của mình đang tải lên / tải lỗi (docs/design/06-upload-video.md). */
+function UploadOverlay({ videoId }: { videoId: string }) {
+  const job = useUploadStore((s) => s.jobs[videoId]);
+  if (!job) return null;
+  if (job.status === 'error') {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Tải lên thất bại: ${job.error ?? ''}. Chạm để thử lại`}
+        onPress={() => useUploadStore.getState().retry(videoId)}
+        style={styles.overlay}
+      >
+        <Ionicons name="refresh-circle" size={sizes.iconLg} color={colors.danger} />
+        <Text variant="micro" overlay center>
+          Lỗi tải lên{'\n'}Chạm để thử lại
+        </Text>
+      </Pressable>
+    );
+  }
+  const pct = job.progress >= 0 ? Math.round(job.progress * 100) : null;
+  return (
+    <View style={styles.overlay} pointerEvents="none">
+      <Ionicons name="cloud-upload-outline" size={sizes.icon} color={colors.text} />
+      <Text variant="micro" overlay>
+        {pct === null ? 'Đang tải lên…' : `Đang tải ${pct}%`}
+      </Text>
+      <View style={styles.track}>
+        <View style={[styles.bar, { width: `${pct ?? 100}%` }, pct === null && styles.barUnknown]} />
+      </View>
+    </View>
+  );
+}
 
 export type VideoThumbProps = { video: Video; width: number; source?: string; rounded?: number };
 
@@ -26,6 +60,7 @@ export function VideoThumb({ video, width, source = 'all', rounded = radius.sm /
     >
       <Image source={thumb} style={styles.img} contentFit="cover" transition={150} />
       <LinearGradient colors={gradients.videoBottom} style={styles.shade} />
+      <UploadOverlay videoId={video.id} />
       <View style={styles.stat}>
         <Ionicons name="play-outline" size={12} color={colors.text} />
         <Text variant="micro" overlay>
@@ -74,5 +109,9 @@ export function VideoGrid({ videos, columns = 3, header, empty, source = 'all', 
 const styles = StyleSheet.create({
   img: { flex: 1, backgroundColor: colors.surfaceRaised },
   shade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '40%' },
+  overlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, backgroundColor: colors.scrimStrong, padding: spacing.sm },
+  track: { alignSelf: 'stretch', height: spacing.xs, borderRadius: radius.pill, backgroundColor: colors.borderStrong, overflow: 'hidden' },
+  bar: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.accent },
+  barUnknown: { opacity: 0.4 },
   stat: { position: 'absolute', left: spacing.xs, bottom: spacing.xs, flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
 });

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import * as mock from '@/data/mock';
-import { db, publicVideoUrl, RemoteState, uploadVideoFile } from '@/services/db';
+import { db, publicVideoUrl, RemoteState } from '@/services/db';
+import { useUploadStore } from '@/store/useUploadStore';
 import { Comment, User, Video } from '@/types';
 
 type State = {
@@ -23,19 +24,61 @@ type Actions = {
   toggleFollow: (userId: string) => void;
   addComment: (videoId: string, text: string, opts?: { parentId?: string; replyToUserId?: string }) => Comment;
   setAutoScroll: (v: boolean) => void;
-  publishVideo: (input: { uri: string; thumbnail?: string; caption: string; width?: number; height?: number }) => Video;
+  publishVideo: (input: { uri: string; mime?: string; thumbnail?: string; caption: string; width?: number; height?: number }) => Video;
   toggleCommentLike: (commentId: string) => void;
   addRecent: (q: string) => void;
   removeRecent: (q: string) => void;
   clearRecent: () => void;
   /** ghi đè trạng thái bằng dữ liệu từ database khi mở app */
   hydrate: (r: RemoteState) => void;
+  /** thêm video mới đăng trên máy chủ (mở app / quay lại foreground) */
+  mergeRemoteVideos: (r: Pick<RemoteState, 'uid' | 'videos' | 'profiles'>) => void;
 };
 
 const MAX_RECENT = 10;
 
 const TAG_RE = /#([\p{L}\p{N}_]+)/gu;
 const extractTags = (s: string) => Array.from(s.matchAll(TAG_RE), (m) => m[1].toLowerCase());
+
+/** Hồ sơ người dùng thật (chưa có trong dữ liệu mẫu) → User của app. */
+function withProfiles(users: Record<string, User>, profiles: RemoteState['profiles']) {
+  const out = { ...users };
+  profiles.forEach((p) => {
+    out[p.id] ??= {
+      id: p.id,
+      username: p.username ?? p.id.slice(0, 8),
+      displayName: p.display_name ?? 'Người dùng',
+      avatar: p.avatar_url ?? '',
+      bio: p.bio ?? '',
+      followers: 0,
+      following: 0,
+      likes: 0,
+    };
+  });
+  return out;
+}
+
+/** Video trên máy chủ chưa có trong danh sách → Video của app (phát bằng URL công khai). */
+function newRemoteVideos(known: Video[], rows: RemoteState['videos'], userIdOf: (uid: string) => string): Video[] {
+  const ids = new Set(known.map((v) => v.id));
+  return rows
+    .filter((v) => !ids.has(v.id))
+    .map((v) => ({
+      id: v.id,
+      userId: userIdOf(v.user_id),
+      uri: publicVideoUrl(v.storage_path),
+      width: v.width ?? undefined,
+      height: v.height ?? undefined,
+      caption: v.caption,
+      hashtags: v.hashtags,
+      sound: v.sound,
+      likes: 0,
+      comments: 0,
+      shares: 0,
+      saves: 0,
+      createdAt: v.created_at,
+    }));
+}
 
 export const useAppStore = create<State & Actions>((set, get) => ({
   meId: mock.ME_ID,
@@ -103,19 +146,7 @@ export const useAppStore = create<State & Actions>((set, get) => ({
     const meUid = r.uid;
     const userIdOf = (uid: string) => (uid === meUid ? s.meId : uid);
 
-    const users = { ...s.users };
-    r.profiles.forEach((p) => {
-      users[p.id] ??= {
-        id: p.id,
-        username: p.username ?? p.id.slice(0, 8),
-        displayName: p.display_name ?? 'Người dùng',
-        avatar: p.avatar_url ?? '',
-        bio: p.bio ?? '',
-        followers: 0,
-        following: 0,
-        likes: 0,
-      };
-    });
+    const users = withProfiles(s.users, r.profiles);
 
     const known = new Set(s.comments.map((c) => c.id));
     const newComments: Comment[] = r.comments
@@ -133,24 +164,7 @@ export const useAppStore = create<State & Actions>((set, get) => ({
     const perVideo = new Map<string, number>();
     newComments.forEach((c) => perVideo.set(c.videoId, (perVideo.get(c.videoId) ?? 0) + 1));
 
-    const knownVideos = new Set(s.videos.map((v) => v.id));
-    const remoteVideos: Video[] = r.videos
-      .filter((v) => !knownVideos.has(v.id))
-      .map((v) => ({
-        id: v.id,
-        userId: userIdOf(v.user_id),
-        uri: publicVideoUrl(v.storage_path),
-        width: v.width ?? undefined,
-        height: v.height ?? undefined,
-        caption: v.caption,
-        hashtags: v.hashtags,
-        sound: v.sound,
-        likes: 0,
-        comments: 0,
-        shares: 0,
-        saves: 0,
-        createdAt: v.created_at,
-      }));
+    const remoteVideos = newRemoteVideos(s.videos, r.videos, userIdOf);
 
     set({
       users,
@@ -163,6 +177,13 @@ export const useAppStore = create<State & Actions>((set, get) => ({
       comments: [...newComments.filter((c) => !c.parentId).reverse(), ...s.comments, ...newComments.filter((c) => c.parentId)],
       videos: [...remoteVideos, ...s.videos].map((v) => (perVideo.has(v.id) ? { ...v, comments: v.comments + perVideo.get(v.id)! } : v)),
     });
+  },
+
+  mergeRemoteVideos: (r) => {
+    const s = get();
+    const fresh = newRemoteVideos(s.videos, r.videos, (uid) => (uid === r.uid ? s.meId : uid));
+    if (!fresh.length) return;
+    set({ users: withProfiles(s.users, r.profiles), videos: [...fresh, ...s.videos] });
   },
 
   addComment: (videoId, text, opts) => {
@@ -185,7 +206,7 @@ export const useAppStore = create<State & Actions>((set, get) => ({
     return c;
   },
 
-  publishVideo: ({ uri, thumbnail, caption, width, height }) => {
+  publishVideo: ({ uri, mime, thumbnail, caption, width, height }) => {
     const video: Video = {
       id: `v_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       userId: get().meId,
@@ -203,10 +224,8 @@ export const useAppStore = create<State & Actions>((set, get) => ({
       createdAt: new Date().toISOString(),
     };
     set((s) => ({ videos: [video, ...s.videos] }));
-    // tải file lên kho rồi mới ghi bản ghi video (chạy nền, không chặn giao diện)
-    void uploadVideoFile(video.id, uri).then((path) => {
-      if (path) db.publishVideo({ ...video, storagePath: path });
-    });
+    // tải file lên kho (chạy nền, có %) rồi mới ghi bản ghi video — docs/design/06-upload-video.md
+    useUploadStore.getState().start(video, uri, mime);
     return video;
   },
 }));

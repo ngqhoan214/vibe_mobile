@@ -1,3 +1,4 @@
+import { File, UploadType } from 'expo-file-system';
 import { AppState } from 'react-native';
 import { supabase } from '@/lib/supabase';
 
@@ -154,22 +155,54 @@ export const db = {
 };
 
 // ---------------------------------------------------------------- tải video lên kho
-/** Tải file video trên máy lên Storage (bucket `videos/<uid>/<id>.mp4`). Trả về đường dẫn trong kho, null nếu lỗi. */
-export async function uploadVideoFile(videoId: string, localUri: string): Promise<string | null> {
-  if (!supabase || !(await connect()) || !uid) return null;
-  try {
-    const ext = /\.mov$/i.test(localUri) ? 'mov' : 'mp4';
-    const path = `${uid}/${videoId}.${ext}`;
-    const body = await (await fetch(localUri)).arrayBuffer();
-    const { error } = await supabase.storage
-      .from('videos')
-      .upload(path, body, { contentType: ext === 'mov' ? 'video/quicktime' : 'video/mp4', upsert: false });
-    if (error) throw error;
-    return path;
-  } catch (e) {
-    console.warn('[db] tải video lên thất bại:', (e as Error).message);
-    return null;
+/** Giới hạn 1 file của gói Supabase Free. */
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+/**
+ * Tải file video trên máy lên Storage (`videos/<uid>/<id>.<ext>`) qua link ký sẵn — docs/design/06-upload-video.md.
+ * Có `onProgress` (0→1) nếu máy hỗ trợ `File.upload`. Trả về đường dẫn trong kho; lỗi → throw (để hiện "Thử lại").
+ */
+export async function uploadVideoFile(
+  videoId: string,
+  localUri: string,
+  opts: { mime?: string; onProgress?: (p: number) => void } = {},
+): Promise<string> {
+  if (!supabase) throw new Error('Chưa cấu hình máy chủ');
+  if (!(await connect()) || !uid) throw new Error('Không kết nối được máy chủ');
+  const mime = opts.mime ?? (/\.mov$/i.test(localUri) ? 'video/quicktime' : 'video/mp4');
+  const path = `${uid}/${videoId}.${mime === 'video/quicktime' ? 'mov' : 'mp4'}`;
+
+  const file = new File(localUri);
+  if (file.size > MAX_UPLOAD_BYTES) throw new Error('Video lớn hơn 50 MB');
+
+  // KHÔNG dùng upsert: cần quyền UPDATE trên storage (RLS chỉ cho INSERT) → 403.
+  // File đã có (lần trước tải xong nhưng bước sau lỗi) → máy chủ báo trùng → coi như đã tải xong.
+  const signed = await supabase.storage.from('videos').createSignedUploadUrl(path);
+  if (signed.error) {
+    if (/already exists|duplicate/i.test(signed.error.message)) {
+      opts.onProgress?.(1);
+      return path;
+    }
+    throw signed.error;
   }
+
+  let res: { status: number; body: string } | null = null;
+  try {
+    res = await file.upload(signed.data.signedUrl, {
+      httpMethod: 'PUT',
+      uploadType: UploadType.BINARY_CONTENT,
+      headers: { 'Content-Type': mime },
+      onProgress: ({ bytesSent, totalBytes }) => totalBytes > 0 && opts.onProgress?.(bytesSent / totalBytes),
+    });
+  } catch (e) {
+    // bản native cũ (vd Expo Go) chưa có File.upload → dự phòng: đọc cả file rồi gửi (không có %)
+    console.warn('[db] File.upload không dùng được, chuyển cách tải khác:', (e as Error).message);
+    const { error } = await supabase.storage.from('videos').uploadToSignedUrl(path, signed.data.token, await file.arrayBuffer(), { contentType: mime });
+    if (error) throw error;
+  }
+  if (res && (res.status < 200 || res.status >= 300)) throw new Error(`Máy chủ từ chối (${res.status}): ${res.body.slice(0, 120)}`);
+  opts.onProgress?.(1);
+  return path;
 }
 
 export const publicVideoUrl = (path: string) => supabase?.storage.from('videos').getPublicUrl(path).data.publicUrl ?? path;
@@ -211,6 +244,22 @@ export type RemoteState = {
   videos: RemoteVideo[];
   profiles: RemoteProfile[];
 };
+
+/** Chỉ nạp video đã đăng (+ hồ sơ tác giả) — dùng khi app quay lại foreground. */
+export async function loadRemoteVideos(): Promise<Pick<RemoteState, 'uid' | 'videos' | 'profiles'> | null> {
+  if (!supabase) return null;
+  const id = await connect();
+  if (!id) return null;
+  const { data, error } = await supabase.from('videos').select('*').order('created_at', { ascending: false }).limit(200);
+  if (error) {
+    console.warn('[db] nạp video thất bại:', error.message);
+    return null;
+  }
+  const videos = (data ?? []) as RemoteVideo[];
+  const others = [...new Set(videos.map((v) => v.user_id))].filter((x) => x !== id);
+  const profiles = others.length ? ((await supabase.from('profiles').select('*').in('id', others)).data ?? []) : [];
+  return { uid: id, videos, profiles: profiles as RemoteProfile[] };
+}
 
 /** Đọc toàn bộ dữ liệu của người dùng + nội dung công khai. null nếu chưa cấu hình / offline. */
 export async function loadRemoteState(): Promise<RemoteState | null> {

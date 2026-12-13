@@ -9,4 +9,5 @@ export const haptic = {
   press: () => enabled && Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium),
   success: () => enabled && Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
   select: () => enabled && Haptics.selectionAsync(),
+  error: () => enabled && Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error),
 };
