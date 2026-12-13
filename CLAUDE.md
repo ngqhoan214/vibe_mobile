@@ -41,6 +41,7 @@
   - `src/data/` – nguồn dữ liệu (hiện là mock; sau thay bằng API qua cùng interface trong `src/services`).
   - `assets/videos/` – video mẫu đóng gói trong app; thêm/xoá xong chạy `npm run videos` (xem `docs/VIDEOS.md`). Không dùng URL video mẫu bên ngoài.
   - `src/store/` – state toàn cục (zustand).
+  - `src/services/db.ts` – **lớp dữ liệu duy nhất** (Supabase). Mọi thao tác người dùng phải được lưu qua đây (action trong store gọi `db.*`); màn hình không gọi Supabase trực tiếp. Khoá trong `.env.local` (chỉ Publishable key). Xem `docs/DATABASE.md`.
   - `src/types/` – kiểu dữ liệu dùng chung.
 - Video: `expo-video`. Danh sách feed: `FlatList` phân trang theo chiều cao màn hình, chỉ phát video đang hiển thị.
 - **Chỉ một video có tiếng tại một thời điểm**: mọi player phải qua `src/lib/playback.ts` (`claimPlayback` khi phát, câm + dừng khi không được phép). Player dựng sẵn/chụp ảnh bìa luôn `muted`. Video kế chỉ phát khi video hiện tại đã xem hết (tự cuộn) hoặc người dùng lướt.

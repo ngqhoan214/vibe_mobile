@@ -3,6 +3,7 @@ import { FlatList, FlatListProps, Keyboard, LayoutChangeEvent, Pressable, StyleS
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CommentsPanel } from '@/components/comments/CommentsPanel';
+import { db } from '@/services/db';
 import { useUIStore } from '@/store/useUIStore';
 import { colors, spacing } from '@/theme';
 import { Video } from '@/types';
@@ -47,6 +48,14 @@ export function VideoFeed({ videos, bottomInset, focused, initialIndex = 0, List
   useEffect(() => {
     onActiveChange?.(videos[activeIndex]);
   }, [activeIndex, videos, onActiveChange]);
+
+  // lịch sử xem: rời một video (lướt đi / rời màn hình) → ghi thời gian đã ở lại video đó
+  const activeId = videos[activeIndex]?.id;
+  useEffect(() => {
+    if (!activeId || !focused) return;
+    const at = Date.now();
+    return () => db.logEvent('view', activeId, { ms: Date.now() - at });
+  }, [activeId, focused]);
 
   // ---- Trang nhà sáng tạo kéo theo tay (docs/design/03 mục A) ----
   const creatorX = useSharedValue(0);

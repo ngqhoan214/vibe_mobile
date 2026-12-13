@@ -2,6 +2,9 @@ import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
+import { useEffect } from 'react';
+import { loadRemoteState } from '@/services/db';
+import { useAppStore } from '@/store/useAppStore';
 import { colors } from '@/theme';
 
 SystemUI.setBackgroundColorAsync(colors.bg);
@@ -14,6 +17,11 @@ const navTheme = {
 };
 
 export default function RootLayout() {
+  // mở app → đăng nhập (ẩn danh) & nạp dữ liệu đã lưu trong database
+  useEffect(() => {
+    loadRemoteState().then((r) => r && useAppStore.getState().hydrate(r));
+  }, []);
+
   return (
     <ThemeProvider value={navTheme}>
       <StatusBar style="light" />

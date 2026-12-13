@@ -4,6 +4,7 @@ import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { Avatar, Text } from '@/components/ui';
 import { formatCount } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
+import { db } from '@/services/db';
 import { likeCount, saveCount, useAppStore } from '@/store/useAppStore';
 import { colors, radius, sizes, spacing } from '@/theme';
 import { Video } from '@/types';
@@ -116,6 +117,7 @@ export function ActionRail({ video }: { video: Video }) {
         count={formatCount(video.shares)}
         onPress={() => {
           haptic.tap();
+          db.logEvent('share', video.id);
           Share.share(
             typeof video.uri === 'string'
               ? { message: `${video.caption} — xem trên Vibe`, url: video.uri }
