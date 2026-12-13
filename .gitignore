@@ -42,3 +42,6 @@ yarn-error.*
 
 # IDE
 .idea/
+
+# tài liệu nội bộ — không đưa lên GitHub
+docs/
