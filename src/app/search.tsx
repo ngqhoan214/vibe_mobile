@@ -2,12 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Avatar, Chip, EmptyState, IconButton, Screen, SearchBar, Text } from '@/components/ui';
-import { VideoGrid, VideoThumb } from '@/components/video/VideoGrid';
+import { SearchResults } from '@/components/search/SearchResults';
+import { SearchSuggestions } from '@/components/search/SearchSuggestions';
+import { Chip, IconButton, Screen, SearchBar, Text } from '@/components/ui';
+import { VideoThumb } from '@/components/video/VideoGrid';
 import { trendingTags } from '@/data/mock';
-import { formatCount } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
-import { relatedVideos, searchUsers, searchVideos, suggestionFor } from '@/lib/search';
+import { normalize, relatedVideos, Suggestion, suggestionFor, suggestQueries } from '@/lib/search';
 import { useAppStore } from '@/store/useAppStore';
 import { colors, sizes, spacing } from '@/theme';
 
@@ -43,10 +44,14 @@ export default function SearchScreen() {
   const related = useMemo(() => (seed ? relatedVideos(seed, videos) : []), [seed, videos]);
 
   const [text, setText] = useState(initialQ ?? '');
-  const query = useDeferredValue(text.trim());
+  /** truy vấn đã bấm Tìm; khác chữ đang gõ → đang ở pha gợi ý */
+  const [submitted, setSubmitted] = useState(initialQ?.trim() ?? '');
+  const typed = useDeferredValue(text.trim());
 
-  const videoResults = useMemo(() => (query ? searchVideos(query, videos, users) : []), [query, videos, users]);
-  const userResults = useMemo(() => (query ? searchUsers(query, users, meId) : []), [query, users, meId]);
+  const suggestions = useMemo(
+    () => (typed ? suggestQueries(typed, videos, users, recent, { excludeUserId: meId }) : []),
+    [typed, videos, users, recent, meId],
+  );
 
   /** chạy một truy vấn (từ gợi ý, chip, lịch sử...) */
   const run = (q: string) => {
@@ -54,7 +59,17 @@ export default function SearchScreen() {
     if (!t) return;
     haptic.select();
     setText(t);
+    setSubmitted(t);
     addRecent(t);
+  };
+
+  const pick = (s: Suggestion) => {
+    if (s.user) {
+      addRecent(s.query);
+      router.push(`/user/${s.user.id}`);
+      return;
+    }
+    run(s.query);
   };
 
   const seedChips = seed
@@ -85,38 +100,28 @@ export default function SearchScreen() {
     </View>
   );
 
-  // ---------- Có truy vấn: kết quả ----------
-  if (query) {
-    const usersRow = userResults.length > 0 && (
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.usersRow} keyboardShouldPersistTaps="handled">
-        {userResults.map((u) => (
-          <Pressable key={u.id} onPress={() => router.push(`/user/${u.id}`)} style={({ pressed }) => [styles.userCard, pressed && styles.dim]}>
-            <Avatar uri={u.avatar} size={sizes.avatar + 12} ring />
-            <Text variant="caption" numberOfLines={1}>
-              {u.displayName}
-            </Text>
-            <Text variant="micro" tone="tertiary">
-              {formatCount(u.followers)} follower
-            </Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-    );
+  // ---------- Đã bấm Tìm: kết quả theo thẻ ----------
+  const current = text.trim();
+  if (submitted && normalize(current) === normalize(submitted)) {
     return (
       <Screen>
         {header}
-        <VideoGrid
-          videos={videoResults}
-          source={`search:${query}`}
-          header={
-            <View style={styles.resultsHead}>
-              {usersRow}
-              <Text variant="caption" tone="tertiary" style={styles.pad}>
-                {videoResults.length} video cho “{query}”
-              </Text>
-            </View>
-          }
-          empty={<EmptyState icon="search-outline" title="Không tìm thấy kết quả" message="Thử từ khoá khác, hoặc gõ không dấu cũng được." />}
+        <SearchResults key={submitted} query={submitted} />
+      </Screen>
+    );
+  }
+
+  // ---------- Đang gõ: gợi ý theo chữ ----------
+  if (current) {
+    return (
+      <Screen>
+        {header}
+        <SearchSuggestions
+          query={typed || current}
+          items={suggestions}
+          onPick={pick}
+          onFill={(sg) => setText(`${sg.query} `)}
+          onSearchTyped={() => run(current)}
         />
       </Screen>
     );
@@ -194,8 +199,4 @@ const styles = StyleSheet.create({
   relatedRow: { gap: spacing.sm, paddingHorizontal: spacing.lg },
   recentRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, paddingRight: spacing.xs },
   pressedRow: { backgroundColor: colors.surfaceRaised },
-  resultsHead: { gap: spacing.md, paddingBottom: spacing.sm },
-  usersRow: { gap: spacing.lg, paddingHorizontal: spacing.lg },
-  userCard: { alignItems: 'center', gap: spacing.xxs, width: 88 },
-  pad: { paddingHorizontal: spacing.lg },
 });

@@ -10,3 +10,4 @@ export * from './Screen';
 export * from './SearchBar';
 export * from './Skeleton';
 export * from './Text';
+export * from './Tabs';
